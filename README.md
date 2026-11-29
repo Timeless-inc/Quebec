@@ -120,6 +120,66 @@ Se preferir iniciar manualmente, você também pode usar `php artisan serve` e `
 
 Aqui é apenas caso queira testar o envio de emails e notificações, caso contrário, não é necessário. (Faltando setar apenas um Sandbox de email para testes, como Mailtrap ou Mailhog no .env).
 
+## Backup do banco com rclone (TSK60)
+
+O comando `php artisan db:backup` gera um dump MySQL/MariaDB com `mysqldump`, compacta em `.sql.gz` e envia pelo rclone para a subpasta `backups` da [pasta do Drive da TSK60](https://drive.google.com/drive/folders/1yWugUqdrQT6ilylQ7SYXy8i_8msQHV14). O SQL inclui dados, estrutura, rotinas, eventos e triggers. A cópia local fica em `storage/app/private/backups`, fora do diretório público.
+
+### Preparar o servidor
+
+1. Instale o cliente MySQL/MariaDB compatível com o servidor, o [rclone](https://rclone.org/install/) e a extensão `zlib` do PHP. A conta do banco deve poder ler todas as tabelas, views, rotinas e eventos. `--single-transaction` garante consistência para tabelas InnoDB; evite alterações de estrutura durante o backup.
+2. Com o usuário que executa o Laravel/scheduler, rode `rclone config`. Crie um remoto chamado `gdrive`, tipo `drive`, com escopo `drive`, e autorize uma conta com permissão de edição na pasta informada. Use seu próprio OAuth client ID/secret conforme a [documentação do Google Drive no rclone](https://rclone.org/drive/#making-your-own-client-id). Uma pasta compartilhada comum não exige configurar um Shared Drive. Para servidores sem navegador, siga a [autorização remota](https://rclone.org/remote_setup/).
+3. Configure o `.env`:
+
+    ```env
+    BACKUP_ENABLED=false
+    BACKUP_TIMEZONE=America/Fortaleza
+    BACKUP_MYSQLDUMP_PATH=mysqldump
+    BACKUP_RCLONE_PATH=rclone
+    BACKUP_RCLONE_CONFIG=
+    BACKUP_RCLONE_REMOTE=gdrive:backups
+    BACKUP_DRIVE_FOLDER_ID=1yWugUqdrQT6ilylQ7SYXy8i_8msQHV14
+    BACKUP_TIMEOUT=3600
+    BACKUP_KEEP_DAYS=28
+    BACKUP_RCLONE_KEEP_DAYS=0
+    ```
+
+    O comando usa a conexão padrão do Laravel (`DB_*` ou `DB_URL`), incluindo `DB_SOCKET`. A senha é fornecida ao processo por variável de ambiente. Os binários podem ser caminhos absolutos; no Windows, por exemplo, `BACKUP_MYSQLDUMP_PATH="C:/xampp/mysql/bin/mysqldump.exe"` e `BACKUP_RCLONE_PATH="C:/tools/rclone/rclone.exe"`. Para MariaDB, utilize `mariadb-dump` quando esse for o nome do cliente instalado.
+
+    `BACKUP_RCLONE_CONFIG` é opcional: vazio usa a configuração padrão do rclone; para uma configuração própria, informe um caminho absoluto, como `/srv/quebec/secret/rclone.conf`. O arquivo contém tokens e deve permanecer fora do Git. `BACKUP_DRIVE_FOLDER_ID` define a raiz de todas as operações do rclone; `gdrive:backups` é relativo a essa pasta. Use `gdrive:` para gravar diretamente nela. `BACKUP_PATH` permite alterar o diretório local e `BACKUP_TIMEOUT` limita cada processo em segundos.
+
+4. Recarregue a configuração e teste:
+
+    ```bash
+    php artisan config:clear
+    php artisan db:backup --no-upload
+    php artisan db:backup
+    rclone lsf gdrive:backups --drive-root-folder-id=1yWugUqdrQT6ilylQ7SYXy8i_8msQHV14
+    ```
+
+    Se usar `BACKUP_RCLONE_CONFIG`, acrescente `--config=/caminho/rclone.conf` aos comandos manuais do rclone. Falhas retornam código de saída 1. Dumps incompletos são descartados; se o envio falhar, o dump completo e as cópias antigas locais são preservados. Para reenviar uma cópia preservada, use `rclone copy /caminho/sre-AAAAMMDD-HHMMSS-identificador.sql.gz gdrive:backups --drive-root-folder-id=1yWugUqdrQT6ilylQ7SYXy8i_8msQHV14`.
+
+### Agendamento e retenção
+
+Após validar o envio, defina `BACKUP_ENABLED=true` e execute `php artisan config:cache` no servidor. O scheduler executa **uma vez por semana, aos domingos às 02:00**, no fuso `BACKUP_TIMEZONE` (padrão `America/Fortaleza`, UTC−3), sem sobrepor execuções agendadas. O horário independe do fuso geral da aplicação. Configure o cron do Laravel:
+
+```cron
+* * * * * cd /caminho/do/projeto && php artisan schedule:run >> /dev/null 2>&1
+```
+
+No Windows, configure o Agendador de Tarefas para executar `php artisan schedule:run` a cada minuto, com o diretório do projeto e o mesmo usuário que autorizou o rclone. `BACKUP_ENABLED=false` desativa apenas o agendamento; o comando manual continua disponível.
+
+A retenção local padrão é de 28 dias para manter cópias das últimas semanas, aplicada depois de concluir o backup. `BACKUP_KEEP_DAYS=0` mantém todas as cópias locais. A exclusão remota vem desativada (`BACKUP_RCLONE_KEEP_DAYS=0`); um valor positivo habilita a remoção de `sre-*.sql.gz` mais antigos que esse número de dias, somente no diretório de destino, após um envio bem-sucedido. Reserve essa subpasta para backups desta instalação. O upload usa `rclone copy`, que não sincroniza exclusões.
+
+### Restaurar uma cópia
+
+Baixe o arquivo da pasta do Drive e importe em um banco de restauração vazio, utilizando um cliente compatível com a origem:
+
+```bash
+gunzip -c sre-AAAAMMDD-HHMMSS-identificador.sql.gz | mysql -h HOST -u USUARIO -p BANCO_RESTAURACAO
+```
+
+O dump contém dados do banco; mantenha as permissões da pasta do Drive restritas à equipe responsável. Valide periodicamente a restauração em ambiente separado.
+
 ## Contribuição
 
 Contribuições são bem-vindas. Se você quiser colaborar, siga este fluxo:
