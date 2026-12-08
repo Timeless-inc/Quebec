@@ -14,7 +14,7 @@ class PDFController extends Controller
 {
     public function gerarPDF($id)
     {
-        $requerimento = ApplicationRequest::findOrFail($id);
+        $requerimento = ApplicationRequest::visivelPara(auth()->user())->findOrFail($id);
         $requerimento->dadosExtra = json_decode($requerimento->dadosExtra, true);
 
         $urlVerificacao = route('requerimento.verificar', $requerimento->key);

@@ -259,7 +259,7 @@ class DiretorGeralController extends Controller
             $requerimento->finalizado_por = Auth::user()->name;
             $requerimento->save();
 
-             $aluno = \App\Models\User::where('cpf', $requerimento->cpf)
+             $aluno = \App\Models\User::whereIn('cpf', \App\Models\User::formasDoCpf($requerimento->cpf))
             ->orWhere('email', $requerimento->email)
             ->first();
 
@@ -307,7 +307,7 @@ class DiretorGeralController extends Controller
         $requerimento->status = 'devolvido';
         $requerimento->save();
 
-        $aluno = \App\Models\User::where('cpf', $requerimento->cpf)
+        $aluno = \App\Models\User::whereIn('cpf', \App\Models\User::formasDoCpf($requerimento->cpf))
         ->orWhere('email', $requerimento->email)
         ->first();
 

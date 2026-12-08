@@ -1,191 +1,87 @@
-<nav x-data="{ open: false }" class="bg-white border-b border-gray-100">
-    <!-- Primary Navigation Menu -->
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="flex justify-between h-16">
-            <div class="flex">
-                <!-- Logo -->
-                <div class="shrink-0 flex items-center">
-                    <a href="{{ route('cradt') }}">
-                        <x-application-logo />
+{{-- Sidebar do painel (equipe e aluno): as seções vêm do layout em $secoes e $secaoAtual; a primeira é o início. Em telas menores que 1024px vira gaveta (estado "menu" do layout). --}}
+<aside id="sre-sidebar" class="sre-sidebar" :data-open="menu" aria-label="Menu principal">
+    <div class="sre-sidebar-topo">
+        <a href="{{ collect($secoes)->first()['href'] }}" class="block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lima"
+            aria-label="SRE, Sistema de Requerimento Estudantil. Ir para o dashboard">
+            <img src="/img/sre/sre-horizontal-negativo.svg" alt="" class="sre-logo-full h-12 w-auto">
+            <img src="/img/sre/sre-simbolo-negativo.svg" alt="" class="sre-logo-mark h-11 w-auto">
+        </a>
+        <button type="button" class="hidden h-10 w-10 shrink-0 place-items-center rounded-lg text-white/85 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lima lg:grid"
+            @click="toggleCollapse()" aria-controls="sre-sidebar" :aria-expanded="(!collapsed).toString()" :title="collapsed ? 'Expandir menu' : 'Recolher menu'">
+            <i class="fas" :class="collapsed ? 'fa-angle-double-right' : 'fa-angle-double-left'" aria-hidden="true"></i>
+            <span class="sr-only" x-text="collapsed ? 'Expandir menu' : 'Recolher menu'"></span>
+        </button>
+        <button type="button" class="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-white/85 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lima lg:hidden"
+            @click="menu = false">
+            <i class="fas fa-times" aria-hidden="true"></i><span class="sr-only">Fechar menu</span>
+        </button>
+    </div>
+
+    <nav class="relative z-10 min-h-0 flex-1 overflow-y-auto !px-3 !pt-6" aria-label="Seções do painel">
+        <ul class="m-0 flex list-none flex-col gap-1.5 !p-0">
+            @foreach(collect($secoes)->reject(fn ($s) => $s['soAba'] ?? false) as $chave => $secao)
+                <li>
+                    <a href="{{ $secao['href'] }}" title="{{ $secao['rotulo'] }}" class="sre-nav-link" @if($chave === $secaoAtual) aria-current="page" @endif>
+                        <i class="fas {{ $secao['icone'] }} w-5 text-center text-lg" aria-hidden="true"></i><span class="sre-nav-label">{{ $secao['rotulo'] }}</span>
                     </a>
-                </div>
+                </li>
+            @endforeach
+        </ul>
+    </nav>
 
-                <!-- Navigation Links -->
-                <div class="hidden space-x-8 sm:-my-px sm:ms-10 sm:flex">
-                    <x-nav-link :href="route('cradt')" :active="request()->routeIs('cradt')">
-                        {{ __('Dashboard') }}
-                    </x-nav-link>
-                    <x-nav-link :href="route('cradt-report')" :active="request()->routeIs('cradt-report')">
-                        {{ __('Relatórios') }}
-                    </x-nav-link>
-                    <x-nav-link :href="route('users.index')" :active="request()->routeIs('users.*')">
-                        {{ __('Usuários') }}
-                    </x-nav-link>
-                </div>
-            </div>
+    {{-- Símbolo ampliado e cortado pela borda, a 7% de branco (textura de fundo do Manual de Marca). --}}
+    <img src="/img/sre/sre-simbolo-mono-branco.svg" alt="" aria-hidden="true"
+        class="pointer-events-none absolute -bottom-10 -left-16 w-72 max-w-none opacity-[0.07]">
 
-            <!-- User Actions -->
-            <div x-data="{ openModal: false }" class="hidden sm:flex sm:items-center sm:ms-6">
-                <!-- Botão verde com ícone (Trigger) 
-                <button @click="openModal = true" type="button" class="mr-4 w-10 h-10 bg-esmeralda hover:bg-floresta rounded-md transition-colors flex items-center justify-center">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
-                    </svg>
-                </button> -->
-
-                <!-- User Dropdown Menu -->
-                <div x-data="{ open: false }" @click.outside="open = false" @keydown.escape.window="open = false" class="ml-3 relative">
-                    <div>
-                        <button @click="open = !open" type="button" class="text-floresta hover:text-tinta text-sm p-2 border border-musgo/30 rounded-md shadow-sm flex items-center">
-                            Olá, <strong class="ml-1">{{ Auth::user()->username }}</strong>
-                            <svg class="ml-1 h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
-                                <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
-                            </svg>
-                        </button>
-                    </div>
-
-                    <div x-show="open"
-                        x-transition:enter="transition ease-out duration-100"
-                        x-transition:enter-start="transform opacity-0 scale-95"
-                        x-transition:enter-end="transform opacity-100 scale-100"
-                        x-transition:leave="transition ease-in duration-75"
-                        x-transition:leave-start="transform opacity-100 scale-100"
-                        x-transition:leave-end="transform opacity-0 scale-95"
-                        class="absolute right-0 mt-2 w-48 py-2 bg-white rounded-md shadow-xl z-50 border border-menta"
-                        style="display: none;">
-
-                        <a href="{{ route('profile.edit') }}" class="flex items-center px-4 py-3 text-sm text-floresta hover:bg-papel transition-colors duration-150 border-l-4 border-transparent hover:border-esmeralda">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-3 text-musgo" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                            </svg>
-                            {{ __('Perfil') }}
-                        </a>
-
-                        <div class="border-t border-menta my-1"></div>
-
-                        <!-- Authentication -->
-                        <form method="POST" action="{{ route('logout') }}">
-                            @csrf
-                            <button type="submit" class="flex items-center w-full text-left px-4 py-3 text-sm text-floresta hover:bg-papel transition-colors duration-150 border-l-4 border-transparent hover:border-red-500 group">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-3 text-musgo group-hover:text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-                                </svg>
-                                <span class="group-hover:text-red-500">{{ __('Sair') }}</span>
-                            </button>
-                        </form>
-                    </div>
-                </div>
-
-                <!-- Modal Background -->
-                <div x-show="openModal"
-                    style="display: none;"
-                    x-transition:enter="ease-out duration-300"
-                    x-transition:enter-start="opacity-0"
-                    x-transition:enter-end="opacity-100"
-                    x-transition:leave="ease-in duration-200"
-                    x-transition:leave-start="opacity-100"
-                    x-transition:leave-end="opacity-0"
-                    class="fixed inset-0 z-40 bg-black bg-opacity-50">
-                </div>
-
-                <!-- Modal -->
-                <div x-show="openModal"
-                    style="display: none;"
-                    x-transition:enter="ease-out duration-300"
-                    x-transition:enter-start="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-                    x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
-                    x-transition:leave="ease-in duration-200"
-                    x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
-                    x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-                    class="fixed inset-0 z-50 flex items-center justify-center p-4"
-                    aria-labelledby="newCradtModalLabel"
-                    role="dialog"
-                    aria-modal="true"
-                    @click.away="openModal = false">
-                    <div class="bg-white rounded-lg shadow-xl overflow-hidden max-w-md w-full">
-                        <div class="flex justify-between items-center p-4 border-b border-menta">
-                            <h5 class="text-lg font-medium text-tinta" id="newCradtModalLabel">Pré-cadastro CRADT</h5>
-                            <button @click="openModal = false" type="button" class="text-musgo/70 hover:text-musgo">
-                                <span class="sr-only">Close</span>
-                                <svg class="h-6 w-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                                </svg>
-                            </button>
-                        </div>
-                        <div class="p-4">
-                            <form id="cradtRegisterForm" method="POST" action="{{ route('cradt.register') }}">
-                                @csrf
-                                <div class="mb-4">
-                                    <label for="cpf" class="block text-sm font-medium text-floresta mb-1">CPF</label>
-                                    <input type="text" class="block w-full px-3 py-2 border border-musgo/30 rounded-md shadow-sm focus:outline-none focus:ring-campus/40 focus:border-esmeralda sm:text-sm" id="cpf" name="cpf" required>
-                                </div>
-                                <div class="mb-4">
-                                    <label for="matricula" class="block text-sm font-medium text-floresta mb-1">Matrícula</label>
-                                    <input type="text" class="block w-full px-3 py-2 border border-musgo/30 rounded-md shadow-sm focus:outline-none focus:ring-campus/40 focus:border-esmeralda sm:text-sm" id="matricula" name="matricula" required>
-                                </div>
-                            </form>
-                        </div>
-                        <div class="flex justify-end items-center p-4 bg-papel border-t border-menta">
-                            <button @click="openModal = false" type="button" class="px-4 py-2 bg-white border border-musgo/30 rounded-md shadow-sm text-sm font-medium text-floresta hover:bg-papel focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-campus/40">
-                                Fechar
-                            </button>
-                            <button type="submit" form="cradtRegisterForm" class="ml-3 px-4 py-2 bg-esmeralda border border-transparent rounded-md shadow-sm text-sm font-medium text-white hover:bg-floresta focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-campus/40">
-                                Pré-cadastrar
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Hamburger -->
-            <div class="-me-2 flex items-center sm:hidden">
-                <button @click="open = ! open" class="inline-flex items-center justify-center p-2 rounded-md text-musgo/70 hover:text-musgo hover:bg-menta/50 focus:outline-none focus:bg-menta/50 focus:text-musgo transition duration-150 ease-in-out">
-                    <svg class="h-6 w-6" stroke="currentColor" fill="none" viewBox="0 0 24 24">
-                        <path :class="{'hidden': open, 'inline-flex': ! open }" class="inline-flex" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
-                        <path :class="{'hidden': ! open, 'inline-flex': open }" class="hidden" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
+    {{-- Usuário: Perfil e Sair abrem para cima, dentro da própria sidebar (também funciona recolhida). --}}
+    <div x-data="{ aberto: false }" @click.outside="aberto = false" @keydown.escape.window="if (aberto) { aberto = false; $refs.botaoUsuario.focus() }"
+        class="relative z-10 border-t border-white/10 !p-3">
+        @if($notificacoes ?? false)
+            {{-- Sino: o contador, a lista e os estados são desenhados por layouts/notificacoes-script.blade.php (dados vêm do polling de public/js/notifications.js). --}}
+            <div class="!pb-1" @keydown.escape.window="sreFecharNotificacoes(true)">
+                <button type="button" id="notification-button" onclick="sreAlternarNotificacoes()" aria-haspopup="true" aria-expanded="false" aria-controls="notification-list"
+                    title="Notificações" class="sre-nav-link relative w-full aria-expanded:bg-white/10">
+                    <span id="notification-icon-bell" class="w-5 text-center text-lg" aria-hidden="true"><i class="far fa-bell"></i></span>
+                    <span class="sre-nav-label" aria-hidden="true">Notificações</span>
+                    <span id="notification-label" class="sr-only">Notificações</span>
+                    <span id="notification-count" class="sre-notif-contador" style="display: none;" aria-hidden="true"></span>
                 </button>
+
+            <section id="notification-list" aria-label="Notificações" style="display: none;"
+                class="sre-pop sre-notif-painel fixed z-50 flex flex-col overflow-hidden rounded-2xl !border border-musgo/15 bg-white text-tinta">
+                <header class="flex items-center justify-between !gap-3 border-b border-musgo/10 bg-papel !px-4 !py-3">
+                    <h2 class="m-0 text-base font-bold text-floresta">Notificações</h2>
+                    <p id="notification-resumo" class="m-0 rounded-full bg-menta px-2.5 py-0.5 text-xs font-bold text-floresta" role="status"></p>
+                </header>
+                <ul id="notifications" class="sre-notif-lista m-0 min-h-0 flex-1 list-none divide-y divide-musgo/10 overflow-y-auto overscroll-contain !p-0" aria-busy="true">
+                    @foreach(range(1, 3) as $i)
+                        <li class="flex animate-pulse !gap-3 !p-4" aria-hidden="true">
+                            <span class="h-9 w-9 shrink-0 rounded-xl bg-menta"></span>
+                            <span class="flex-1 space-y-2"><span class="block h-3 w-2/3 rounded bg-menta"></span><span class="block h-3 w-full rounded bg-menta/70"></span></span>
+                        </li>
+                    @endforeach
+                </ul>
+            </section>
             </div>
+        @endif
+        <div id="sre-menu-usuario" x-show="aberto" x-cloak class="flex flex-col !gap-1 !pb-1">
+            <a href="{{ route('profile.edit') }}" title="Perfil" class="sre-nav-link">
+                <i class="fas fa-id-card w-5 text-center text-lg" aria-hidden="true"></i><span class="sre-nav-label">Perfil</span>
+            </a>
+            <form method="POST" action="{{ route('logout') }}" class="m-0">
+                @csrf
+                <button type="submit" title="Sair" class="sre-nav-link w-full">
+                    <i class="fas fa-sign-out-alt w-5 text-center text-lg" aria-hidden="true"></i><span class="sre-nav-label">Sair</span>
+                </button>
+            </form>
         </div>
+        <button type="button" x-ref="botaoUsuario" @click="aberto = !aberto" :aria-expanded="aberto.toString()" aria-controls="sre-menu-usuario"
+            title="Olá, {{ Auth::user()->username }}" class="sre-nav-link w-full">
+            <i class="fas fa-user-circle w-5 text-center text-lg" aria-hidden="true"></i>
+            <span class="sre-nav-label min-w-0 truncate">Olá, <strong class="font-bold text-white">{{ Auth::user()->username }}</strong></span>
+            <i class="sre-nav-label fas ml-auto text-[11px]" :class="aberto ? 'fa-chevron-down' : 'fa-chevron-up'" aria-hidden="true"></i>
+        </button>
     </div>
+</aside>
 
-    <!-- Responsive Navigation Menu -->
-    <div :class="{'block': open, 'hidden': ! open}" class="hidden sm:hidden">
-        <div class="pt-2 pb-3 space-y-1">
-            <x-responsive-nav-link :href="route('cradt')" :active="request()->routeIs('cradt')">
-                {{ __('Dashboard') }}
-            </x-responsive-nav-link>
-            <x-responsive-nav-link :href="route('cradt-report')" :active="request()->routeIs('cradt-report')">
-                {{ __('Relatórios') }}
-            </x-responsive-nav-link>
-            <x-responsive-nav-link :href="route('users.index')" :active="request()->routeIs('users.*')">
-                {{ __('Usuários') }}
-            </x-responsive-nav-link>
-        </div>
-
-        <!-- Responsive Settings Options -->
-        <div class="pt-4 pb-1 border-t border-menta">
-            <div class="px-4">
-                <div class="font-medium text-base text-floresta">{{ Auth::user()->name }}</div>
-                <div class="font-medium text-sm text-musgo">{{ Auth::user()->email }}</div>
-            </div>
-
-            <div class="mt-3 space-y-1">
-                <x-responsive-nav-link :href="route('profile.edit')">
-                    {{ __('Perfil') }}
-                </x-responsive-nav-link>
-
-                <!-- Authentication -->
-                <form method="POST" action="{{ route('logout') }}">
-                    @csrf
-
-                    <x-responsive-nav-link :href="route('logout')"
-                        onclick="event.preventDefault();
-                                        this.closest('form').submit();">
-                        {{ __('Sair') }}
-                    </x-responsive-nav-link>
-                </form>
-            </div>
-        </div>
-    </div>
-</nav>
+<div x-show="menu" x-cloak class="fixed inset-0 z-30 bg-floresta/60 lg:hidden" @click="menu = false" aria-hidden="true"></div>

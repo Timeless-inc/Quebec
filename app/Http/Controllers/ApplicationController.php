@@ -74,7 +74,7 @@ class ApplicationController extends Controller
 
     public function index()
     {
-        $requerimentos = ApplicationRequest::where('email', Auth::user()->email)
+        $requerimentos = ApplicationRequest::doAluno(Auth::user())
             ->latest()
             ->paginate(10);
 
@@ -201,28 +201,21 @@ public function create()
                 $validatedData['celular'] = preg_replace('/\D/', '', $validatedData['celular']);
             }
 
+            // Os campos são só leitura na tela; o dono do requerimento é sempre quem está logado.
+            $validatedData['cpf'] = Auth::user()->cpf ?: $validatedData['cpf'];
+            $validatedData['email'] = Auth::user()->email;
+
             $tipoId = $validatedData['tipoRequisicao'];
-            if (in_array($tipoId, $this->getTiposComEventos())) {
-                $eventController = app(EventController::class);
-                $events = $eventController->getAvailableEventsForToday();
-
-                $tipoEvents = $events->where('requisition_type_id', $tipoId);
-
-                if ($tipoEvents->isEmpty()) {
-                    Log::warning('Tentativa de criar requerimento de tipo que requer evento, mas não há eventos disponíveis hoje', [
-                        'tipo_id' => $tipoId,
-                        'user_id' => Auth::id()
-                    ]);
-
-                    return redirect()->back()
-                        ->withInput()
-                        ->withErrors(['error' => 'Este tipo de requerimento só pode ser criado durante o período do evento associado. Por favor, verifique o calendário de eventos.']);
-                }
-
-                Log::info('Evento disponível para criação de requerimento', [
+            // Mesma regra do formulário: tipo com evento só em período aberto, geral ou de exceção do próprio usuário.
+            if (! $this->isRequisitionTypeAvailable($tipoId)) {
+                Log::warning('Tentativa de criar requerimento de tipo sem evento disponível para o usuário', [
                     'tipo_id' => $tipoId,
-                    'eventos_disponíveis' => $tipoEvents->count()
+                    'user_id' => Auth::id()
                 ]);
+
+                return redirect()->back()
+                    ->withInput()
+                    ->withErrors(['error' => 'Este tipo de requerimento só pode ser criado durante o período do evento associado. Por favor, verifique o calendário de eventos.']);
             }
 
             $validatedData['tipoRequisicao'] = $this->tiposRequisicao[$validatedData['tipoRequisicao']];
@@ -350,7 +343,7 @@ public function create()
 
     public function show($id)
     {
-        $requerimento = ApplicationRequest::findOrFail($id);
+        $requerimento = ApplicationRequest::visivelPara(Auth::user())->findOrFail($id);
 
         // Processar anexos para exibição
         $anexos = [];
@@ -379,12 +372,8 @@ public function create()
 
     public function edit($id)
     {
-        $requerimento = ApplicationRequest::findOrFail($id);
-
-        if ($requerimento->email !== Auth::user()->email) {
-            return redirect()->route('application.index')
-                ->with('error', 'Você não tem permissão para editar este requerimento.');
-        }
+        $requerimento = ApplicationRequest::doAluno(Auth::user())->findOrFail($id);
+        abort_if($requerimento->encerrado(), 403, 'Requerimento finalizado ou indeferido não pode ser alterado nem excluído.');
 
         $cursos = $this->cursos;
         $tiposRequisicao = $this->tiposRequisicao;
@@ -413,7 +402,8 @@ public function create()
 
     public function update(Request $request, $id)
     {
-        $requerimento = ApplicationRequest::findOrFail($id);
+        $requerimento = ApplicationRequest::doAluno(Auth::user())->findOrFail($id);
+        abort_if($requerimento->encerrado(), 403, 'Requerimento finalizado ou indeferido não pode ser alterado nem excluído.');
 
         if ($request->has('celular')) {
             $request->merge(['celular' => preg_replace('/\D/', '', $request->input('celular', ''))]);
@@ -497,12 +487,14 @@ public function create()
         $requerimento->save();
 
         return redirect()->route('dashboard')
-            ->with('success', 'Requerimento atualizado com sucesso!');
+            ->with('notification', ['message' => 'Requerimento atualizado com sucesso!', 'type' => 'success'])
+            ->with('fechar_aba', route('application.edit', $id, false));
     }
 
     public function destroy($id)
     {
-        $requerimento = ApplicationRequest::findOrFail($id);
+        $requerimento = ApplicationRequest::doAluno(Auth::user())->findOrFail($id);
+        abort_if($requerimento->encerrado(), 403, 'Requerimento finalizado ou indeferido não pode ser alterado nem excluído.');
 
         if ($requerimento->anexarArquivos) {
             $existingFiles = json_decode($requerimento->anexarArquivos, true);
@@ -516,7 +508,8 @@ public function create()
         $requerimento->delete();
 
         return redirect()->route('application.index')
-            ->with('success', 'Requerimento excluído com sucesso!');
+            ->with('notification', ['message' => 'Requerimento excluído com sucesso!', 'type' => 'success'])
+            ->with('fechar_aba', route('application.edit', $id, false));
     }
 
     public function updateStatus(Request $request, $id)

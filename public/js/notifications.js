@@ -30,6 +30,12 @@ function fetchNotifications() {
  * Atualiza a interface de notificações e o estado do botão.
  */
 function updateNotificationUI() {
+    // Layouts com o sino novo (layouts/notificacoes-script.blade.php) desenham a lista e o contador por conta própria.
+    if (typeof window.sreRenderNotificacoes === 'function') {
+        window.sreRenderNotificacoes(notifications);
+        return;
+    }
+
     const notificationCount = notifications.filter(n => !n.is_read).length;
 
     // Atualiza o estado do botão de notificações

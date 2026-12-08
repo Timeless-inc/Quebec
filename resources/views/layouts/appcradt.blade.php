@@ -21,6 +21,9 @@
 
         <title>{{ config('app.name', 'SRE') }}</title>
 
+        <!-- Sidebar recolhida: aplicada antes da pintura para não piscar ao trocar de página -->
+        <script>try { if (localStorage.getItem('sre.cradt.sidebar') === 'collapsed') document.documentElement.dataset.sidebar = 'collapsed'; } catch (e) {}</script>
+
         <!-- Favicon -->
         <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
 
@@ -72,22 +75,55 @@
         </style>
     </head>
     <body class="font-sans antialiased">
-        <div class="min-h-screen bg-gray-100">
+        @php
+            // Seções do painel (sidebar e abas). A seção atual vem da rota; telas fora das cinco (ex.: perfil) não destacam nenhuma.
+            $secoes = [
+                'dashboard' => ['rotulo' => 'Dashboard', 'icone' => 'fa-home', 'href' => route('cradt')],
+                'requerimentos' => ['rotulo' => 'Requerimentos', 'icone' => 'fa-layer-group', 'href' => route('cradt.index')],
+                'eventos' => ['rotulo' => 'Eventos', 'icone' => 'fa-calendar-alt', 'href' => route('cradt.events')],
+                'relatorios' => ['rotulo' => 'Relatórios', 'icone' => 'fa-chart-bar', 'href' => route('cradt-report')],
+                'usuarios' => ['rotulo' => 'Usuários', 'icone' => 'fa-users', 'href' => route('users.index')],
+            ];
+            $secaoAtual = match (true) {
+                request()->routeIs('cradt') => 'dashboard',
+                request()->routeIs('cradt.index') => 'requerimentos',
+                request()->routeIs('cradt.events') => 'eventos',
+                request()->routeIs('cradt-report') => 'relatorios',
+                request()->routeIs('users.*') => 'usuarios',
+                default => null,
+            };
+        @endphp
+
+        <div class="min-h-screen bg-papel text-tinta" x-data="{
+                menu: false,
+                collapsed: document.documentElement.dataset.sidebar === 'collapsed',
+                toggleCollapse() {
+                    this.collapsed = !this.collapsed;
+                    if (this.collapsed) document.documentElement.dataset.sidebar = 'collapsed';
+                    else delete document.documentElement.dataset.sidebar;
+                    try { localStorage.setItem('sre.cradt.sidebar', this.collapsed ? 'collapsed' : 'expanded'); } catch (e) {}
+                }
+            }" @keydown.escape.window="menu = false">
+            <a href="#conteudo" class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:font-semibold focus:text-floresta">Ir para o conteúdo</a>
+
             @include('layouts.navigation-cradt')
 
-            <!-- Page Heading -->
-            @isset($header)
-                <header class="bg-white shadow">
-                    <div class="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8">
-                        {{ $header }}
-                    </div>
-                </header>
-            @endisset
+            <div class="sre-main">
+                @include('layouts.topbar-cradt')
 
-            <!-- Page Content -->
-            <main>
-                {{ $slot }}
-            </main>
+                <!-- Cabeçalho das telas ainda não refatoradas (Relatórios, Usuários) -->
+                @isset($header)
+                    <header class="border-b border-musgo/10 bg-white">
+                        <div class="sre-container !py-4">
+                            {{ $header }}
+                        </div>
+                    </header>
+                @endisset
+
+                <main id="conteudo">
+                    {{ $slot }}
+                </main>
+            </div>
         </div>
 
         <!-- base de pop-up -->

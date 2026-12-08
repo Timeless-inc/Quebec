@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ProfileChangeRequest;
 use App\Models\User;
 use App\Models\Role;
 use Illuminate\Http\Request;
@@ -37,7 +38,16 @@ class UserManagementController extends Controller
 
         $users = $query->orderBy('name')->paginate(15);
 
-        return view('users.index', compact('users', 'roles'));
+        // Só a CRADT decide alterações de perfil; a tela também é usada pelo Diretor Geral.
+        $profileChangeGroups = Auth::user()->role === 'Cradt'
+            ? ProfileChangeRequest::with('user')
+                ->whereIn('status', ['pending', 'needs_review'])
+                ->latest()
+                ->get()
+                ->groupBy('request_group_id')
+            : collect();
+
+        return view('users.index', compact('users', 'roles', 'profileChangeGroups'));
     }
 
     public function edit(User $user)

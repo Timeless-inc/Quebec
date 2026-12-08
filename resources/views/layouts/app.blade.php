@@ -21,6 +21,9 @@
 
         <title>{{ config('app.name', 'SRE') }}</title>
 
+        <!-- Sidebar recolhida: aplicada antes da pintura para não piscar ao trocar de página -->
+        <script>try { if (localStorage.getItem('sre.cradt.sidebar') === 'collapsed') document.documentElement.dataset.sidebar = 'collapsed'; } catch (e) {}</script>
+
         <!-- Favicon -->
         <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
 
@@ -31,34 +34,11 @@
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=figtree:400,500,600&display=swap" rel="stylesheet" />
         <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
 
         
         <style>
-        #notifications::-webkit-scrollbar {
-            width: 12px;
-        }
-  
-        #notifications::-webkit-scrollbar-track {
-            background: #f0fdf4; 
-            border-radius: 3px;
-        }
-  
-        #notifications::-webkit-scrollbar-thumb {
-            background: #15803d !important; 
-            border-radius: 3px;
-        }
-  
-        #notifications::-webkit-scrollbar-thumb:hover {
-            background: #166534 !important; 
-        }
         @media (max-width: 768px) {
-            #popup-notification {
-                width: 90% !important;
-                max-width: 90% !important;
-                white-space: normal !important;
-                padding: 12px 16px !important;
-            }
-            
             .max-w-7xl {
                 padding-left: 1rem !important;
                 padding-right: 1rem !important;
@@ -105,30 +85,67 @@
 
         <!-- Scripts -->
         @vite(['resources/css/app.css', 'resources/js/app.js'])
+        @stack('styles')
     </head>
     <body class="font-sans antialiased">
-        <div class="min-h-screen bg-gray-100">
-            @include('layouts.navigation')
+        @php
+            // Seções do painel do aluno (sidebar e abas). A seção atual vem da rota; telas fora delas não destacam nenhuma.
+            $secoes = [
+                'dashboard' => ['rotulo' => 'Dashboard', 'icone' => 'fa-home', 'href' => route('dashboard')],
+                'novo' => ['rotulo' => 'Novo requerimento', 'icone' => 'fa-file-medical', 'href' => route('application')],
+                'eventos' => ['rotulo' => 'Eventos', 'icone' => 'fa-calendar-alt', 'href' => route('aluno.events')],
+                'perfil' => ['rotulo' => 'Perfil', 'icone' => 'fa-user', 'href' => route('profile.edit')],
+                // Só vira guia (sem item na sidebar); fecha quando o requerimento é corrigido ou excluído.
+                'corrigir' => ['rotulo' => 'Correção', 'soAba' => true],
+            ];
+            $secaoAtual = match (true) {
+                request()->routeIs('dashboard', 'aluno.dashboard') => 'dashboard',
+                request()->routeIs('application', 'application.index') => 'novo',
+                request()->routeIs('aluno.events') => 'eventos',
+                request()->routeIs('profile.*') => 'perfil',
+                request()->routeIs('application.edit') => 'corrigir',
+                default => null,
+            };
+            $notificacoes = true; // sino de notificações na sidebar
+        @endphp
 
-            <!-- Page Heading -->
-            @isset($header)
-                <header class="bg-white shadow">
-                    <div class="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8">
-                        {{ $header }}
-                    </div>
-                </header>
-            @endisset
+        <div class="min-h-screen bg-papel text-tinta" x-data="{
+                menu: false,
+                collapsed: document.documentElement.dataset.sidebar === 'collapsed',
+                toggleCollapse() {
+                    this.collapsed = !this.collapsed;
+                    if (this.collapsed) document.documentElement.dataset.sidebar = 'collapsed';
+                    else delete document.documentElement.dataset.sidebar;
+                    try { localStorage.setItem('sre.cradt.sidebar', this.collapsed ? 'collapsed' : 'expanded'); } catch (e) {}
+                }
+            }" @keydown.escape.window="menu = false">
+            <a href="#conteudo" class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:font-semibold focus:text-floresta">Ir para o conteúdo</a>
 
-            <!-- Page Content -->
-            <main>
-                {{ $slot }}
-            </main>
+            @include('layouts.navigation-cradt')
+
+            <div class="sre-main">
+                @include('layouts.topbar-cradt')
+
+                <!-- Cabeçalho das telas que ainda usam o slot (formulários, perfil) -->
+                @isset($header)
+                    <header class="border-b border-musgo/10 bg-white">
+                        <div class="sre-container !py-4">
+                            {{ $header }}
+                        </div>
+                    </header>
+                @endisset
+
+                <main id="conteudo">
+                    {{ $slot }}
+                </main>
+            </div>
         </div>
+
         <!-- base de pop-up -->
         
-        <div id="popup-notification" style="display: none; position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: white; color: #333; padding: 16px 24px; border-radius: 8px; z-index: 9999; box-shadow: 0 4px 12px rgba(0,0,0,0.15); font-weight: 500; overflow: hidden; max-width: 90%; width: auto;">
+        <div id="popup-notification" class="sre-toast" style="display: none;" role="status" aria-live="polite">
             <span id="popup-message"></span>
-            <div id="notification-timer" style="position: absolute; bottom: 0; left: 0; height: 3px; width: 100%; background-color: #4CAF50;"></div>
+            <div id="notification-timer" class="sre-toast-timer"></div>
         </div>
 
          <!-- Importação do script de notificações -->
@@ -154,5 +171,8 @@
 
         <!-- Custom JavaScript -->
         <script src="{{ asset('js/form-loading.js') }}"></script>
+        <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+        @include('layouts.notificacoes-script')
+        @stack('scripts')
     </body>
 </html>

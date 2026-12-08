@@ -1,88 +1,38 @@
-<section>
-    <header>
-        <h2 class="text-lg font-medium text-gray-900">
-            Informações do Perfil
-        </h2>
-
-        <p class="mt-1 text-sm text-gray-600">
-            Atualize as informações do perfil e o endereço de e-mail da sua conta.
-        </p>
-    </header>
+<section aria-labelledby="titulo-informacoes">
+    <h2 id="titulo-informacoes" class="sre-card-title !mb-1"><i class="fas fa-id-card" aria-hidden="true"></i>Informações do perfil</h2>
+    <p class="!mb-4 text-sm text-musgo">Atualize os dados e o e-mail da sua conta.</p>
 
     <form id="send-verification" method="post" action="{{ route('verification.send') }}">
         @csrf
     </form>
 
-    <form method="post" action="{{ route('profile.update') }}" class="mt-6 space-y-6">
+    <form method="post" action="{{ route('profile.update') }}" class="space-y-4">
         @csrf
         @method('patch')
 
-        <div>
-            <x-input-label for="name" value="Nome" />
-            <x-text-input id="name" name="name" type="text" class="mt-1 block w-full" :value="old('name', $user->name)" required autofocus autocomplete="name" />
-            <x-input-error class="mt-2" :messages="$errors->get('name')" />
+        <div class="grid grid-cols-1 !gap-4 sm:grid-cols-2">
+            @foreach([
+                ['name', 'Nome', 'text', 'name', true],
+                ['email', 'E-mail', 'email', 'username', true],
+                ['cpf', 'CPF', 'text', 'off', true],
+                ['rg', 'RG', 'text', 'off', true],
+                ['matricula', 'Matrícula', 'text', 'off', true],
+                ['second_matricula', 'Segunda matrícula', 'text', 'off', false],
+            ] as [$campo, $rotulo, $tipo, $preenchimento, $obrigatorio])
+                <x-campo :id="$campo" :rotulo="$rotulo" :opcional="!$obrigatorio">
+                    <input id="{{ $campo }}" name="{{ $campo }}" type="{{ $tipo }}" value="{{ old($campo, $user->$campo) }}" class="auth-input"
+                        autocomplete="{{ $preenchimento }}" @required($obrigatorio) aria-invalid="{{ $errors->has($campo) ? 'true' : 'false' }}">
+                </x-campo>
+            @endforeach
         </div>
 
-        <div>
-            <x-input-label for="email" value="E-mail" />
-            <x-text-input id="email" name="email" type="email" class="mt-1 block w-full" :value="old('email', $user->email)" required autocomplete="username" />
-            <x-input-error class="mt-2" :messages="$errors->get('email')" />
+        @if ($user instanceof \Illuminate\Contracts\Auth\MustVerifyEmail && ! $user->hasVerifiedEmail())
+            <p class="mb-0 text-sm text-tinta">
+                Seu e-mail ainda não foi verificado.
+                <button form="send-verification" class="font-semibold text-esmeralda underline underline-offset-2">Reenviar o e-mail de verificação</button>
+            </p>
+        @endif
 
-            @if ($user instanceof \Illuminate\Contracts\Auth\MustVerifyEmail && ! $user->hasVerifiedEmail())
-                <div>
-                    <p class="text-sm mt-2 text-gray-800">
-                        {{ __('Your email address is unverified.') }}
-
-                        <button form="send-verification" class="underline text-sm text-gray-600 hover:text-gray-900 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
-                            {{ __('Click here to re-send the verification email.') }}
-                        </button>
-                    </p>
-
-                    @if (session('status') === 'verification-link-sent')
-                        <p class="mt-2 font-medium text-sm text-green-600">
-                            {{ __('A new verification link has been sent to your email address.') }}
-                        </p>
-                    @endif
-                </div>
-            @endif
-        </div>
-
-        <div>
-            <x-input-label for="cpf" value="CPF" />
-            <x-text-input id="cpf" name="cpf" type="text" class="mt-1 block w-full" :value="old('cpf', $user->cpf)" required autocomplete="cpf" />
-            <x-input-error class="mt-2" :messages="$errors->get('cpf')" />
-        </div>
-
-        <div>
-            <x-input-label for="rg" value="RG" />
-            <x-text-input id="rg" name="rg" type="text" class="mt-1 block w-full" :value="old('rg', $user->rg)" required autocomplete="rg" />
-            <x-input-error class="mt-2" :messages="$errors->get('rg')" />
-        </div>
-
-        <div>
-            <x-input-label for="matricula" value="Matrícula" />
-            <x-text-input id="matricula" name="matricula" type="text" class="mt-1 block w-full" :value="old('matricula', $user->matricula)" required autocomplete="matricula" />
-            <x-input-error class="mt-2" :messages="$errors->get('matricula')" />
-        </div>
-
-        <div>
-            <x-input-label for="second_matricula" value="Segunda Matrícula (Opcional)" />
-            <x-text-input id="second_matricula" name="second_matricula" type="text" class="mt-1 block w-full" :value="old('second_matricula', $user->second_matricula)" autocomplete="second_matricula" />
-            <x-input-error class="mt-2" :messages="$errors->get('second_matricula')" />
-        </div>
-
-        <div class="flex items-center gap-4">
-            <x-primary-button>Salvar</x-primary-button>
-
-            @if (session('status') === 'profile-updated')
-                <p
-                    x-data="{ show: true }"
-                    x-show="show"
-                    x-transition
-                    x-init="setTimeout(() => show = false, 2000)"
-                    class="text-sm text-gray-600"
-                >Salvo.</p>
-            @endif
-        </div>
+        <button type="submit" class="btn-sre-primary w-full sm:w-auto"><i class="fas fa-check" aria-hidden="true"></i>Salvar alterações</button>
     </form>
 </section>

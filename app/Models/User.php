@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -52,6 +53,25 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
+    }
+
+    // O CPF liga o aluno aos requerimentos dele: sempre só números, venha de onde vier.
+    protected function cpf(): Attribute
+    {
+        return Attribute::set(fn (?string $valor) => $valor === null ? null : preg_replace('/\D/', '', $valor));
+    }
+
+    // Cadastros antigos guardaram o CPF com pontos e traço: a busca precisa aceitar as duas formas.
+    public static function formasDoCpf(?string $cpf): array
+    {
+        $numeros = preg_replace('/\D/', '', (string) $cpf);
+
+        return array_values(array_filter([$numeros, preg_replace('/^(\d{3})(\d{3})(\d{3})(\d{2})$/', '$1.$2.$3-$4', $numeros)]));
+    }
+
+    protected function secondMatricula(): Attribute
+    {
+        return Attribute::set(fn (?string $valor) => $valor ?: null);
     }
 
     /**
