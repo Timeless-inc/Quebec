@@ -1,36 +1,18 @@
 @php
     $isDiretorGeral = auth()->user()->isDiretorGeral();
-    $layoutComponent = $isDiretorGeral ? 'app-diretor-geral-layout' : 'app-cradt';
     $indexRoute = $isDiretorGeral ? route('diretor-geral.users.index') : route('users.index');
     $hasFilters = request()->filled('search') || request()->filled('role');
     $podeGerenciar = auth()->user()->role === 'Manager' || $isDiretorGeral;
-    $tituloUsuarios = 'Gerenciamento de usuários';
     $subtituloUsuarios = $users->total() . ($users->total() === 1 ? ' usuário' : ' usuários') . '. Pesquise, filtre e mantenha os perfis de acesso do sistema.';
     $rotuloCampo = 'mb-1.5 block text-sm font-semibold text-floresta';
     $rotulosCampoPerfil = ['name' => 'Nome', 'matricula' => 'Matrícula', 'cpf' => 'CPF', 'rg' => 'RG'];
 @endphp
 
-<x-dynamic-component :component="$layoutComponent">
-    {{-- O layout do Diretor Geral ainda usa o slot de cabeçalho; o da CRADT mostra o título no corpo da página. --}}
-    @if($isDiretorGeral)
-        <x-slot name="header">
-            <h2 class="mb-0 text-xl font-bold text-floresta">{{ $tituloUsuarios }}</h2>
-            <p class="mb-0 mt-1 text-sm text-musgo">{{ $subtituloUsuarios }}</p>
-        </x-slot>
-    @endif
-
+<x-app-layout>
     <div class="sre-container space-y-6 py-6 pb-10">
-        @unless($isDiretorGeral)
-            <x-page-title icon="fa-users" title="Usuários" :subtitle="$subtituloUsuarios" />
-        @endunless
+        <x-page-title icon="fa-users" title="Usuários" :subtitle="$subtituloUsuarios" />
 
-        @foreach(['success' => ['tone-emerald', 'fa-check-circle'], 'status' => ['tone-emerald', 'fa-check-circle'], 'error' => ['tone-red', 'fa-exclamation-circle']] as $tipo => [$tom, $icone])
-            @if(session($tipo))
-                <div class="{{ $tom }} flex items-center !gap-3 rounded-xl !px-4 py-2.5 text-sm font-semibold ring-1 ring-inset" role="alert">
-                    <i class="fas {{ $icone }}" aria-hidden="true"></i>{{ session($tipo) }}
-                </div>
-            @endif
-        @endforeach
+        <x-alertas-sessao />
 
         {{-- Solicitações de alteração de perfil: precisam de decisão, por isso vêm antes da lista. --}}
         @if($profileChangeGroups->isNotEmpty())
@@ -149,15 +131,15 @@
                     <p class="mb-0 text-sm text-musgo">Ajuste os filtros para ampliar a busca.</p>
                 </div>
             @else
-                <div class="overflow-x-auto border-t border-musgo/10" tabindex="0" role="region" aria-label="Tabela de usuários">
+                <div class="relative overflow-x-auto border-t border-musgo/10" tabindex="0" role="region" aria-label="Tabela de usuários">
                     <table class="min-w-[48rem] w-full text-sm">
                         <thead>
                             <tr class="bg-menta/60 text-left text-floresta">
                                 @foreach(['Nome', 'Username', 'E-mail', 'Matrículas', 'CPF', 'Cargo'] as $coluna)
-                                    <th scope="col" class="!px-4 !py-3 font-bold">{{ $coluna }}</th>
+                                    <th scope="col" class="!px-3 2xl:!px-4 !py-3 font-bold">{{ $coluna }}</th>
                                 @endforeach
                                 @if($podeGerenciar)
-                                    <th scope="col" class="!px-4 !py-3 font-bold">Ações</th>
+                                    <th scope="col" class="!px-3 2xl:!px-4 !py-3 font-bold">Ações</th>
                                 @endif
                             </tr>
                         </thead>
@@ -174,30 +156,30 @@
                                     $deleteRoute = $isDiretorGeral ? route('diretor-geral.users.destroy', $user->id) : route('users.destroy', $user->id);
                                 @endphp
                                 <tr class="transition-colors hover:bg-papel">
-                                    <td class="!px-4 py-3.5">
+                                    <td class="!px-3 2xl:!px-4 py-3.5">
                                         <div class="flex items-center !gap-3">
                                             <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-menta text-sm font-bold text-floresta" aria-hidden="true">{{ mb_strtoupper(mb_substr($user->name ?? '?', 0, 1)) }}</span>
                                             <div class="min-w-0">
-                                                <p class="mb-0 truncate font-bold text-tinta">{{ $user->name }}</p>
+                                                <p class="mb-0 font-bold text-tinta">{{ $user->name }}</p>
                                                 <p class="mb-0 text-xs tabular-nums text-musgo">ID #{{ $user->id }}</p>
                                             </div>
                                         </div>
                                     </td>
-                                    <td class="whitespace-nowrap !px-4 py-3.5 text-tinta">{{ $user->username }}</td>
-                                    <td class="!px-4 py-3.5 text-tinta break-words">{{ $user->email }}</td>
-                                    <td class="!px-4 py-3.5">
+                                    <td class="whitespace-nowrap !px-3 2xl:!px-4 py-3.5 text-tinta">{{ $user->username }}</td>
+                                    <td class="!px-3 2xl:!px-4 py-3.5 text-tinta break-words">{{ $user->email }}</td>
+                                    <td class="!px-3 2xl:!px-4 py-3.5">
                                         <span class="font-semibold tabular-nums tracking-wide text-tinta">{{ $user->matricula }}</span>
                                         @if($user->second_matricula)
                                             <span class="mt-1 block text-xs text-musgo">Segunda: <span class="tabular-nums">{{ $user->second_matricula }}</span></span>
                                         @endif
                                     </td>
-                                    <td class="whitespace-nowrap !px-4 py-3.5 tabular-nums text-tinta">{{ $user->cpf }}</td>
-                                    <td class="whitespace-nowrap !px-4 py-3.5">
+                                    <td class="whitespace-nowrap !px-3 2xl:!px-4 py-3.5 tabular-nums text-tinta">{{ $user->cpf }}</td>
+                                    <td class="whitespace-nowrap !px-3 2xl:!px-4 py-3.5">
                                         <span class="{{ $tomCargo }} inline-flex rounded-full px-2.5 py-1 text-[13px] font-semibold ring-1 ring-inset">{{ $user->role }}</span>
                                     </td>
                                     @if($podeGerenciar)
-                                        <td class="whitespace-nowrap !px-4 py-3.5">
-                                            <div class="flex items-center gap-2">
+                                        <td class="whitespace-nowrap !px-3 2xl:!px-4 py-3.5">
+                                            <div class="flex flex-col items-stretch gap-2 2xl:flex-row 2xl:items-center">
                                                 <a href="{{ $editRoute }}" class="btn-sre-outline"><i class="fas fa-pen text-esmeralda" aria-hidden="true"></i>Editar<span class="sr-only"> {{ $user->name }}</span></a>
                                                 @if(auth()->id() !== $user->id)
                                                     <form action="{{ $deleteRoute }}" method="POST" class="m-0" onsubmit="return confirm('Excluir este usuário? Esta ação não pode ser desfeita.')">
@@ -223,4 +205,4 @@
             @endif
         </section>
     </div>
-</x-dynamic-component>
+</x-app-layout>

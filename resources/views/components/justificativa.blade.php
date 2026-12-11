@@ -1,10 +1,18 @@
-@props(['requerimento'])
+{{-- Com "forwarding" é o cartão do Diretor Geral (e cargos): mesmas informações, decisões próprias. --}}
+@props(['requerimento', 'forwarding' => null])
 
 @php
     $status = $requerimento->status;
     $diasDesdeCriacao = $requerimento->created_at->diffInDays(now());
     $estaEmAberto = in_array($status, ['em_andamento', 'pendente']);
-    $podeDecidir = in_array($status, ['em_andamento', 'devolvido']);
+    $podeDecidir = $forwarding ? $forwarding->status === 'encaminhado' : in_array($status, ['em_andamento', 'devolvido']);
+    // [janela, classe, ícone, rótulo]; a principal por último.
+    $decisoes = [
+        ['indeferimentoModal', 'btn-sre-danger', 'fa-times', 'Indeferir'],
+        $forwarding ? ['devolucaoModal', 'btn-sre-pink', 'fa-reply', 'Devolver'] : ['pendenciaModal', 'btn-sre-amber', 'fa-exclamation', 'Pendência'],
+        ['encaminharModal', 'btn-sre-violet', 'fa-share', 'Encaminhar'],
+        ['finalizacaoModal', 'btn-sre-primary', 'fa-check', $forwarding ? 'Deferir' : 'Finalizar'],
+    ];
     $mostrarResponsavel = in_array($status, ['finalizado', 'indeferido', 'pendente']) && $requerimento->finalizado_por;
 
     // Idade do requerimento: "Novo" some quando alguém abre os detalhes (ver requerimentoVisualizacao.js).
@@ -52,6 +60,9 @@
                 <span class="block text-lg tabular-nums {{ $cor }}">#{{ $requerimento->id }}</span>
                 {{ $requerimento->tipoRequisicao }}
             </h3>
+            @if($forwarding)
+                <p class="mb-0 !mt-1 text-sm text-musgo">Encaminhado por {{ $forwarding->sender?->name ?? 'não informado' }} em <span class="tabular-nums">{{ $forwarding->created_at->format('d/m/Y H:i') }}</span></p>
+            @endif
         </div>
 
         <dl class="mb-0 grid grid-cols-1 !gap-y-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
@@ -100,12 +111,7 @@
         @if($podeDecidir)
             <span class="hidden h-8 w-px bg-musgo/20 xl:block" aria-hidden="true"></span>
             <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap xl:ml-auto xl:justify-end" role="group" aria-label="Decidir requerimento #{{ $requerimento->id }}">
-                @foreach([
-                    ['indeferimentoModal', 'btn-sre-danger', 'fa-times', 'Indeferir'],
-                    ['pendenciaModal', 'btn-sre-amber', 'fa-exclamation', 'Pendência'],
-                    ['encaminharModal', 'btn-sre-violet', 'fa-share', 'Encaminhar'],
-                    ['finalizacaoModal', 'btn-sre-primary', 'fa-check', 'Finalizar'],
-                ] as [$janela, $classe, $icone, $rotulo])
+                @foreach($decisoes as [$janela, $classe, $icone, $rotulo])
                     <button type="button" class="{{ $classe }} sm:min-w-[8rem]" data-bs-toggle="modal" data-bs-target="#{{ $janela }}-{{ $requerimento->id }}">
                         <i class="fas {{ $icone }}" aria-hidden="true"></i>{{ $rotulo }}
                     </button>
@@ -118,9 +124,11 @@
 </article>
 
 @push('modais-requerimento')
-    <x-requerimento-detalhes :requerimento="$requerimento" />
+    <x-requerimento-detalhes :requerimento="$requerimento" :completo="(bool) $forwarding" />
 
-    @if($podeDecidir)
+    @if($podeDecidir && $forwarding)
+        <x-modais-diretor :requerimento="$requerimento" :forwarding="$forwarding" />
+    @elseif($podeDecidir)
         <x-approve-modal :requerimento="$requerimento" />
         <x-deny-modal :requerimento="$requerimento" />
         <x-pendent-modal :requerimento="$requerimento" />

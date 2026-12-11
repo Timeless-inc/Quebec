@@ -83,6 +83,10 @@ input[type="password"]::-ms-clear {
         @apply btn-sre border-violet-200 bg-violet-50 text-violet-800 hover:border-violet-400 hover:bg-violet-100 focus-visible:ring-violet-600;
     }
 
+    .btn-sre-pink {
+        @apply btn-sre border-pink-200 bg-pink-50 text-pink-800 hover:border-pink-400 hover:bg-pink-100 focus-visible:ring-pink-600;
+    }
+
     /* Tons de status: fonte única para tags, filtros e ícones. "-solid" é o estado ativo/selecionado. */
     .tone-forest { @apply bg-white text-floresta ring-musgo/25; }
     .tone-sky { @apply bg-sky-50 text-sky-800 ring-sky-200; }

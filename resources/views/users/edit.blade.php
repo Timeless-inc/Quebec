@@ -1,6 +1,5 @@
 @php
     $isDiretorGeral = auth()->user()->isDiretorGeral();
-    $layoutComponent = $isDiretorGeral ? 'app-diretor-geral-layout' : 'app-cradt';
     $indexRoute = $isDiretorGeral ? route('diretor-geral.users.index') : route('users.index');
     $updateRoute = $isDiretorGeral ? route('diretor-geral.users.update', $user->id) : route('users.update', $user->id);
     $rotuloCampo = 'mb-1.5 block text-sm font-semibold text-floresta';
@@ -13,21 +12,13 @@
     ];
 @endphp
 
-<x-dynamic-component :component="$layoutComponent">
-    @if($isDiretorGeral)
-        <x-slot name="header">
-            <h2 class="mb-0 text-xl font-bold text-floresta">Editar usuário</h2>
-        </x-slot>
-    @endif
-
+<x-app-layout>
     <div class="sre-container space-y-6 py-6 pb-10">
-        @unless($isDiretorGeral)
-            <x-page-title icon="fa-user-edit" title="Editar usuário" :subtitle="$user->name">
+        <x-page-title icon="fa-user-edit" title="Editar usuário" :subtitle="$user->name">
                 <x-slot name="actions">
                     <a href="{{ $indexRoute }}" class="btn-sre-outline"><i class="fas fa-arrow-left text-musgo" aria-hidden="true"></i>Voltar para usuários</a>
                 </x-slot>
             </x-page-title>
-        @endunless
 
         <form action="{{ $updateRoute }}" method="POST" class="sre-card !p-5 sm:!p-6">
             @csrf
@@ -90,7 +81,7 @@
             </div>
         </form>
     </div>
-</x-dynamic-component>
+</x-app-layout>
 
 <script>
     document.addEventListener('DOMContentLoaded', function() {

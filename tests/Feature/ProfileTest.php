@@ -20,6 +20,9 @@ test('profile information can be updated', function () {
         ->patch('/profile', [
             'name' => 'Test User',
             'email' => 'test@example.com',
+            'cpf' => '12345678901',
+            'rg' => '1234567',
+            'matricula' => '2026TEST0001',
         ]);
 
     $response
@@ -41,6 +44,9 @@ test('email verification status is unchanged when the email address is unchanged
         ->patch('/profile', [
             'name' => 'Test User',
             'email' => $user->email,
+            'cpf' => '12345678901',
+            'rg' => '1234567',
+            'matricula' => '2026TEST0001',
         ]);
 
     $response

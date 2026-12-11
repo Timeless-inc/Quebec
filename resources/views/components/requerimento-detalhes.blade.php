@@ -1,4 +1,4 @@
-@props(['requerimento', 'aluno' => false])
+@props(['requerimento', 'aluno' => false, 'completo' => false])
 
 @php
     // Visão do aluno: encaminhado e devolvido são etapas internas, ele vê "Em andamento" e não vê mensagens internas nem a chave.
@@ -13,6 +13,14 @@
         'E-mail' => $requerimento->email,
         'CPF' => $requerimento->cpf,
     ];
+    if ($completo) {
+        $camposSolicitante += [
+            'Telefone' => $requerimento->celular,
+            'Curso' => $requerimento->curso,
+            'Período' => $requerimento->periodo,
+            'Campus' => $requerimento->campus,
+        ];
+    }
     if (! $aluno) {
         $camposSolicitante['Chave'] = $requerimento->key;
     }

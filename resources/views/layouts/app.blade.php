@@ -89,24 +89,46 @@
     </head>
     <body class="font-sans antialiased">
         @php
-            // Seções do painel do aluno (sidebar e abas). A seção atual vem da rota; telas fora delas não destacam nenhuma.
-            $secoes = [
-                'dashboard' => ['rotulo' => 'Dashboard', 'icone' => 'fa-home', 'href' => route('dashboard')],
-                'novo' => ['rotulo' => 'Novo requerimento', 'icone' => 'fa-file-medical', 'href' => route('application')],
-                'eventos' => ['rotulo' => 'Eventos', 'icone' => 'fa-calendar-alt', 'href' => route('aluno.events')],
-                'perfil' => ['rotulo' => 'Perfil', 'icone' => 'fa-user', 'href' => route('profile.edit')],
-                // Só vira guia (sem item na sidebar); fecha quando o requerimento é corrigido ou excluído.
-                'corrigir' => ['rotulo' => 'Correção', 'soAba' => true],
-            ];
+            // Seções do painel (sidebar e abas), por perfil: Diretor Geral, aluno ou cargo dinâmico. A seção atual vem da rota; telas fora delas não destacam nenhuma.
+            $usuario = auth()->user();
+            $secao = fn (string $rotulo, string $icone, string $href) => compact('rotulo', 'icone', 'href');
+            if ($usuario->isDiretorGeral()) {
+                $secoes = [
+                    'dashboard' => $secao('Dashboard', 'fa-home', route('diretor-geral.dashboard')),
+                    'relatorios' => $secao('Relatórios', 'fa-chart-bar', route('diretor-geral.reports')),
+                    'usuarios' => $secao('Usuários', 'fa-users', route('diretor-geral.users.index')),
+                    'cargos' => $secao('Gerenciar cargos', 'fa-user-tag', route('cargos.index')),
+                ];
+            } elseif (\App\Models\Role::where('label', $usuario->role)->exists()) {
+                $cargo = ['cargoSlug' => $usuario->getRouteSlug()];
+                $secoes = [
+                    'dashboard' => $secao('Dashboard', 'fa-home', route('painel.dashboard', $cargo)),
+                    'relatorios' => $secao('Relatórios', 'fa-chart-bar', route('painel.reports', $cargo)),
+                ];
+            } else {
+                $secoes = [
+                    'dashboard' => $secao('Dashboard', 'fa-home', route('dashboard')),
+                    'novo' => $secao('Novo requerimento', 'fa-file-medical', route('application')),
+                    'eventos' => $secao('Eventos', 'fa-calendar-alt', route('aluno.events')),
+                    'perfil' => $secao('Perfil', 'fa-user', route('profile.edit')),
+                    // Só vira guia (sem item na sidebar); fecha quando o requerimento é corrigido ou excluído.
+                    'corrigir' => ['rotulo' => 'Correção', 'soAba' => true],
+                ];
+            }
             $secaoAtual = match (true) {
-                request()->routeIs('dashboard', 'aluno.dashboard') => 'dashboard',
+                request()->routeIs('dashboard', 'aluno.dashboard', 'diretor-geral.dashboard', 'painel.dashboard') => 'dashboard',
                 request()->routeIs('application', 'application.index') => 'novo',
                 request()->routeIs('aluno.events') => 'eventos',
                 request()->routeIs('profile.*') => 'perfil',
                 request()->routeIs('application.edit') => 'corrigir',
+                request()->routeIs('diretor-geral.reports', 'painel.reports') => 'relatorios',
+                request()->routeIs('diretor-geral.users.*') => 'usuarios',
+                request()->routeIs('cargos.*') => 'cargos',
                 default => null,
             };
-            $notificacoes = true; // sino de notificações na sidebar
+            // Telas sem seção neste perfil (ex.: perfil do Diretor Geral) não viram aba.
+            $secaoAtual = isset($secoes[$secaoAtual]) ? $secaoAtual : null;
+            $notificacoes = ! $usuario->isDiretorGeral(); // sino na sidebar; o Diretor Geral não usa
         @endphp
 
         <div class="min-h-screen bg-papel text-tinta" x-data="{

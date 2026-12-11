@@ -194,7 +194,6 @@ Route::middleware(['auth', 'role:Diretor Geral'])->prefix('diretor-geral')->grou
     Route::get('/reports', [DiretorGeralController::class, 'reports'])->name('diretor-geral.reports');
     Route::get('/reports/processed', [DiretorGeralController::class, 'generateProcessedReport'])->name('diretor-geral.reports.processed');
     Route::get('/reports/period', [DiretorGeralController::class, 'generatePeriodReport'])->name('diretor-geral.reports.period');
-    Route::get('/reports/statistics', [DiretorGeralController::class, 'getStatistics'])->name('diretor-geral.reports.statistics');
     Route::post('/process/{forwarding}', [DiretorGeralController::class, 'processRequest'])->name('diretor-geral.process');
     Route::post('/return/{forwarding}', [DiretorGeralController::class, 'returnRequest'])->name('diretor-geral.return');
 
@@ -216,7 +215,6 @@ Route::middleware(['auth', 'role:Diretor Geral'])
         Route::get('/reports', [DiretorGeralController::class, 'dynamicReports'])->name('reports');
         Route::get('/reports/processed', [DiretorGeralController::class, 'generateProcessedReport'])->name('reports.processed');
         Route::get('/reports/period', [DiretorGeralController::class, 'generatePeriodReport'])->name('reports.period');
-        Route::get('/reports/statistics', [DiretorGeralController::class, 'getStatistics'])->name('reports.statistics');
         Route::post('/process/{forwarding}', [DiretorGeralController::class, 'processRequest'])->name('process');
         Route::post('/return/{forwarding}', [DiretorGeralController::class, 'returnRequest'])->name('return');
     });
