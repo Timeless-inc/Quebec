@@ -1,209 +1,60 @@
-<div class="modal fade" id="configureTypesModal" tabindex="-1" role="dialog" aria-labelledby="configureTypesModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg" role="document">
-        <div class="modal-content">
-            <div class="modal-header bg-primary text-white">
-                <h5 class="modal-title" id="configureTypesModalLabel">
-                    <i class="fas fa-cog me-2"></i> Configurar Tipos de Requerimentos que Necessitam de Evento
-                </h5>
-                <button type="button" class="btn-close bg-white" onclick="closeConfigModal()" aria-label="Fechar"></button>
-            </div>
-            <form action="{{ route('events.configure-required-types') }}" method="POST">
-                @csrf
-                <div class="modal-body">
-                    <div class="alert alert-info mb-3">
-                        <i class="fas fa-info-circle me-2"></i> 
-                        Selecione os tipos de requerimentos que só podem ser criados durante eventos ativos.
-                    </div>
-                    
-                    <div class="mb-3">
-                        <div class="input-group">
-                            <span class="input-group-text">
-                                <i class="fas fa-search"></i>
-                            </span>
-                            <input 
-                                type="text" 
-                                class="form-control" 
-                                id="searchRequirementTypes" 
-                                placeholder="Buscar tipos de requerimento..."
-                                oninput="filterRequirementTypes()"
-                            >
-                        </div>
-                    </div>
-                    
-                    <div class="mb-2 d-flex justify-content-end">
-                        <button type="button" class="btn btn-sm btn-outline-primary me-2" onclick="selectAllTypes()">
-                            <i class="fas fa-check-double me-1"></i> Selecionar Todos
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="deselectAllTypes()">
-                            <i class="fas fa-times me-1"></i> Limpar Seleção
-                        </button>
-                    </div>
+@php
+    $controlador = app(\App\Http\Controllers\ApplicationController::class);
+    $marcados = $controlador->getTiposComEventos();
+@endphp
 
-                    <div class="row requirement-types-container max-h-[350px] overflow-y-auto">
-                        @php
-                        $applicationController = app(App\Http\Controllers\ApplicationController::class);
-                        $allTypes = $applicationController->getTiposRequisicao();
-                        $tiposComEventos = $applicationController->getTiposComEventos();
-                        @endphp
+<x-painel-modal id="configureTypesModal" titulo="Tipos restritos" descricao="Os marcados só podem ser pedidos durante um evento."
+    icone="fa-cog" :action="route('events.configure-required-types')" form-class="event-config-form" tamanho="modal-lg" confirmar="Salvar configuração">
+    <x-slot name="nota"><span id="selectedCount" aria-live="polite"></span></x-slot>
 
-                        @foreach($allTypes as $id => $nome)
-                        <div class="col-md-6 mb-2 requirement-type-item">
-                            <div class="card p-2 h-100 {{ in_array($id, $tiposComEventos) ? 'border-primary border-2' : 'border-light' }} requirement-type-card transform transition-transform duration-200 ease-in-out hover:-translate-y-0.5 hover:shadow-md">
-                                <div class="form-check">
-                                    <input 
-                                        type="checkbox"
-                                        class="form-check-input requirement-type-checkbox"
-                                        id="type-{{ $id }}"
-                                        name="required_types[]"
-                                        value="{{ $id }}"
-                                        data-name="{{ strtolower($nome) }}"
-                                        {{ in_array($id, $tiposComEventos) ? 'checked' : '' }}
-                                        onchange="updateCardStyle(this)"
-                                    >
-                                    <label class="form-check-label" for="type-{{ $id }}">
-                                        <strong>{{ $nome }}</strong>
-                                        <small class="text-muted d-block">ID: {{ $id }}</small>
-                                    </label>
-                                </div>
-                            </div>
-                        </div>
-                        @endforeach
-                    </div>
-                </div>
-                <div class="modal-footer bg-light">
-                    <span class="me-auto" id="selectedCount">
-                        <span class="badge bg-primary">0</span> tipos selecionados
-                    </span>
-                    <button type="button" class="btn btn-secondary" onclick="closeConfigModal()">
-                        <i class="fas fa-times me-1"></i> Cancelar
-                    </button>
-                    <button type="submit" class="btn btn-primary">
-                        <i class="fas fa-save me-1"></i> Salvar Configuração
-                    </button>
-                </div>
-            </form>
+    <div class="flex flex-col !gap-2 sm:flex-row sm:items-center">
+        <input type="search" class="auth-input sm:flex-1" id="searchRequirementTypes" placeholder="Buscar tipo de requerimento" aria-label="Buscar tipo de requerimento" autocomplete="off">
+        <div class="flex !gap-2">
+            <button type="button" class="btn-sre-outline flex-1" data-marcar="1">Marcar todos</button>
+            <button type="button" class="btn-sre-outline flex-1" data-marcar="">Limpar</button>
         </div>
     </div>
-</div>
+
+    <div class="max-h-[45vh] overflow-y-auto !p-0.5">
+        <div class="grid grid-cols-1 !gap-2 sm:grid-cols-2">
+            @foreach($controlador->getTiposRequisicao() as $id => $nome)
+                <label class="requirement-type-item mb-0 flex cursor-pointer items-center !gap-3 rounded-xl !border border-musgo/20 !px-3.5 !py-2.5 text-sm font-medium text-tinta transition-colors hover:border-esmeralda/50 has-[:checked]:!border-esmeralda has-[:checked]:bg-menta/60">
+                    <input type="checkbox" name="required_types[]" value="{{ $id }}" class="size-5 shrink-0 rounded border-musgo/40 text-esmeralda focus:ring-esmeralda" @checked(in_array($id, $marcados))>
+                    <span class="min-w-0">{{ $nome }}</span>
+                </label>
+            @endforeach
+        </div>
+        <p id="no-results-message" class="mb-0 !py-6 text-center text-sm text-musgo" hidden>Nenhum tipo encontrado com esse termo.</p>
+    </div>
+</x-painel-modal>
 
 <script>
-    function openConfigModal() {
+    document.addEventListener('DOMContentLoaded', function () {
         const modal = document.getElementById('configureTypesModal');
-        modal.classList.add('show');
-        modal.style.display = 'block';
-        modal.setAttribute('aria-hidden', 'false');
-        document.body.classList.add('modal-open');
+        const busca = document.getElementById('searchRequirementTypes');
+        const itens = [...modal.querySelectorAll('.requirement-type-item')];
+        const simples = (t) => t.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
-        const backdrop = document.createElement('div');
-        backdrop.className = 'modal-backdrop fade show';
-        document.body.appendChild(backdrop);
-        
-        updateSelectedCount();
-    }
+        const contar = () => {
+            const n = modal.querySelectorAll('[name="required_types[]"]:checked').length;
+            document.getElementById('selectedCount').textContent = n === 1 ? '1 tipo marcado' : `${n} tipos marcados`;
+        };
+        const filtrar = () => {
+            const termo = simples(busca.value.trim());
+            itens.forEach((item) => { item.style.display = simples(item.textContent).includes(termo) ? '' : 'none'; });
+            document.getElementById('no-results-message').hidden = itens.some((item) => item.style.display !== 'none');
+        };
 
-    function closeConfigModal() {
-        const modal = document.getElementById('configureTypesModal');
-        modal.classList.remove('show');
-        modal.style.display = 'none';
-        modal.setAttribute('aria-hidden', 'true');
-        document.body.classList.remove('modal-open');
-
-        const backdrop = document.querySelector('.modal-backdrop');
-        if (backdrop) {
-            backdrop.parentNode.removeChild(backdrop);
-        }
-    }
-
-    function filterRequirementTypes() {
-        const searchText = document.getElementById('searchRequirementTypes').value.toLowerCase();
-        const items = document.querySelectorAll('.requirement-type-item');
-        
-        let foundCount = 0;
-        
-        items.forEach(item => {
-            const checkbox = item.querySelector('.requirement-type-checkbox');
-            const typeName = checkbox.getAttribute('data-name');
-            const typeId = checkbox.value;
-            
-            if (typeName.includes(searchText) || typeId.includes(searchText)) {
-                item.style.display = '';
-                foundCount++;
-            } else {
-                item.style.display = 'none';
-            }
-        });
-        
-        if (foundCount === 0) {
-            const container = document.querySelector('.requirement-types-container');
-            
-            let noResultsMsg = document.getElementById('no-results-message');
-            if (!noResultsMsg) {
-                noResultsMsg = document.createElement('div');
-                noResultsMsg.id = 'no-results-message';
-                noResultsMsg.className = 'col-12 text-center py-4 text-muted';
-                noResultsMsg.innerHTML = '<i class="fas fa-search me-2"></i> Nenhum tipo de requerimento encontrado com este termo';
-                container.appendChild(noResultsMsg);
-            }
-        } else {
-            const noResultsMsg = document.getElementById('no-results-message');
-            if (noResultsMsg) {
-                noResultsMsg.remove();
-            }
-        }
-    }
-    
-    function updateCardStyle(checkbox) {
-        const card = checkbox.closest('.requirement-type-card');
-        if (checkbox.checked) {
-            card.classList.remove('border-light');
-            card.classList.add('border-primary', 'border-2');
-        } else {
-            card.classList.remove('border-primary', 'border-2');
-            card.classList.add('border-light');
-        }
-        
-        updateSelectedCount();
-    }
-    
-    function selectAllTypes() {
-        const checkboxes = document.querySelectorAll('.requirement-type-checkbox');
-        checkboxes.forEach(checkbox => {
-            const item = checkbox.closest('.requirement-type-item');
-            if (item.style.display !== 'none') {  
-                checkbox.checked = true;
-                updateCardStyle(checkbox);
-            }
-        });
-    }
-    
-    function deselectAllTypes() {
-        const checkboxes = document.querySelectorAll('.requirement-type-checkbox');
-        checkboxes.forEach(checkbox => {
-            const item = checkbox.closest('.requirement-type-item');
-            if (item.style.display !== 'none') {  
-                checkbox.checked = false;
-                updateCardStyle(checkbox);
-            }
-        });
-    }
-    
-    function updateSelectedCount() {
-        const selectedCount = document.querySelectorAll('.requirement-type-checkbox:checked').length;
-        const countElement = document.querySelector('#selectedCount .badge');
-        countElement.textContent = selectedCount;
-    }
-
-    window.addEventListener('click', function(event) {
-        const modal = document.getElementById('configureTypesModal');
-        if (event.target === modal) {
-            closeConfigModal();
-        }
-    });
-    
-    document.addEventListener('DOMContentLoaded', function() {
-        const modal = document.getElementById('configureTypesModal');
-        if (modal) {
-            updateSelectedCount();
-        }
+        busca.addEventListener('input', filtrar);
+        busca.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+        modal.addEventListener('change', contar);
+        // "Marcar todos" e "Limpar" valem para o que está visível no filtro.
+        modal.querySelectorAll('[data-marcar]').forEach((botao) => botao.addEventListener('click', () => {
+            itens.filter((item) => item.style.display !== 'none').forEach((item) => { item.querySelector('input').checked = !!botao.dataset.marcar; });
+            contar();
+        }));
+        // Cancelar descarta o que foi mexido.
+        modal.addEventListener('hidden.bs.modal', () => { modal.querySelector('form').reset(); filtrar(); contar(); });
+        contar();
     });
 </script>

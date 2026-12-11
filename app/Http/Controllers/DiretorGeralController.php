@@ -32,142 +32,107 @@ class DiretorGeralController extends Controller
 
     public function dashboard()
     {
-        $userId = Auth::id();
-        $status = request()->input('status', 'todos');
+        return $this->painel('diretor-geral', []);
+    }
 
-        $query = RequestForwarding::where('receiver_id', $userId)
+    public function dynamicDashboard(string $cargoSlug)
+    {
+        abort_if($cargoSlug !== Auth::user()->getRouteSlug(), 403, 'Você não tem acesso a este painel.');
+
+        return $this->painel('painel', ['cargoSlug' => $cargoSlug]);
+    }
+
+    private function painel(string $routePrefix, array $parametros)
+    {
+        $userId = Auth::id();
+        $busca = is_string(request('search')) ? trim(request('search')) : '';
+        $ordem = request('sort') === 'antigos' ? 'antigos' : 'recentes';
+        $direcao = $ordem === 'antigos' ? 'asc' : 'desc';
+
+        // Só o encaminhamento mais recente de cada requerimento.
+        $todos = RequestForwarding::where('receiver_id', $userId)
             ->whereIn('id', function ($q) use ($userId) {
                 $q->selectRaw('MAX(id)')
                     ->from('request_forwardings')
                     ->where('receiver_id', $userId)
                     ->groupBy('requerimento_id');
-            });
-
-        // Aplicar filtro de status
-        if ($status !== 'todos') {
-            $statusList = $this->getStatusGroupFilter($status);
-            $query->whereHas('requerimento', function ($requerimentoQuery) use ($statusList) {
-                $requerimentoQuery->whereIn('status', $statusList);
-            });
-        }
-
-        $forwardings = $query->with(['requerimento', 'sender'])
-            ->latest()
+            })
+            // Mesma busca da fila da CRADT; vale para a lista e para as contagens.
+            ->when($busca !== '', fn ($q) => $q->whereHas('requerimento', fn ($r) => $r->where(fn ($w) => $w
+                ->where('nomeCompleto', 'like', "%{$busca}%")
+                ->orWhere('matricula', 'like', "%{$busca}%")
+                ->orWhere('cpf', 'like', "%{$busca}%"))))
+            ->with(['requerimento.forwarding.receiver', 'sender'])
+            // Ordem pela data do encaminhamento.
+            ->orderBy('created_at', $direcao)
+            ->orderBy('id', $direcao)
             ->get();
 
-        $roleName    = Auth::user()->role;
-        $cargoSlug   = Auth::user()->getRouteSlug();
-        $routePrefix = 'diretor-geral';
-        $currentStatus = $status;
+        $grupos = collect(['todos', 'em_aberto', 'processados', 'devolvidos'])->mapWithKeys(fn ($grupo) => [
+            $grupo => $grupo === 'todos' ? $todos : $todos->filter(fn ($f) => in_array($f->requerimento->status, $this->getStatusGroupFilter($grupo))),
+        ]);
+        $currentStatus = $grupos->has(request('status')) ? request('status') : 'todos';
 
-        return view('diretor-geral.dashboard', compact('forwardings', 'roleName', 'cargoSlug', 'routePrefix', 'currentStatus'));
-    }
-
-    public function dynamicDashboard(string $cargoSlug)
-    {
-        $user = Auth::user();
-
-        if ($cargoSlug !== $user->getRouteSlug()) {
-            abort(403, 'Você não tem acesso a este painel.');
-        }
-
-        $status = request()->input('status', 'todos');
-
-        $query = RequestForwarding::where('receiver_id', $user->id)
-            ->whereIn('id', function ($q) use ($user) {
-                $q->selectRaw('MAX(id)')
-                    ->from('request_forwardings')
-                    ->where('receiver_id', $user->id)
-                    ->groupBy('requerimento_id');
-            });
-
-        // Aplicar filtro de status
-        if ($status !== 'todos') {
-            $statusList = $this->getStatusGroupFilter($status);
-            $query->whereHas('requerimento', function ($requerimentoQuery) use ($statusList) {
-                $requerimentoQuery->whereIn('status', $statusList);
-            });
-        }
-
-        $forwardings = $query->with(['requerimento', 'sender'])
-            ->latest()
-            ->get();
-
-        $roleName    = $user->role;
-        $routePrefix = 'painel';
-        $currentStatus = $status;
-
-        return view('diretor-geral.dashboard', compact('forwardings', 'roleName', 'cargoSlug', 'routePrefix', 'currentStatus'));
+        return view('diretor-geral.dashboard', [
+            'forwardings' => $grupos[$currentStatus],
+            'statusCounts' => $grupos->map->count(),
+            'currentStatus' => $currentStatus,
+            'busca' => $busca,
+            'ordem' => $ordem,
+            'routePrefix' => $routePrefix,
+            'parametros' => $parametros,
+        ]);
     }
 
     public function reports()
     {
-        $user = Auth::user();
-
-        return view('diretor-geral.reports', [
-            'roleName' => $user->role,
-            'cargoSlug' => $user->getRouteSlug(),
-            'routePrefix' => 'diretor-geral',
-        ]);
+        return $this->relatorios('diretor-geral', []);
     }
 
     public function dynamicReports(string $cargoSlug)
     {
-        $user = Auth::user();
+        abort_if($cargoSlug !== Auth::user()->getRouteSlug(), 403, 'Você não tem acesso a estes relatórios.');
 
-        if ($cargoSlug !== $user->getRouteSlug()) {
-            abort(403, 'Voce nao tem acesso a estes relatorios.');
-        }
-
-        return view('diretor-geral.reports', [
-            'roleName' => $user->role,
-            'cargoSlug' => $cargoSlug,
-            'routePrefix' => 'painel',
-        ]);
+        return $this->relatorios('painel', ['cargoSlug' => $cargoSlug]);
     }
 
-    public function getStatistics()
+    private function relatorios(string $routePrefix, array $parametros)
     {
         $user = Auth::user();
 
-        $totalProcessados = RequestForwarding::where('receiver_id', $user->id)
-            ->whereIn('status', ['finalizado', 'indeferido'])
-            ->count();
+        request()->validate([
+            'startDate' => ['required_if:period,personalizado', 'nullable', 'date'],
+            'endDate' => ['required_if:period,personalizado', 'nullable', 'date', 'after_or_equal:startDate'],
+        ], [
+            'startDate.required_if' => 'Informe a data inicial.',
+            'endDate.required_if' => 'Informe a data final.',
+            'endDate.after_or_equal' => 'A data final deve ser igual ou posterior à inicial.',
+        ]);
 
-        $totalEncaminhados = RequestForwarding::where('receiver_id', $user->id)->count();
+        $periodo = (string) request('period', 'todos');
+        [$inicio, $fim] = $this->resolvePeriod($periodo, request());
 
-        $totalDevolvidos = RequestForwarding::where('receiver_id', $user->id)
-            ->where('status', 'devolvido')
-            ->count();
+        // Evolução: 6 meses terminando no fim do período (ou hoje).
+        $ate = $fim->copy()->min(Carbon::now());
+        $meses = collect(range(5, 0))->map(fn ($i) => $ate->copy()->startOfMonth()->subMonths($i));
+        $encaminhamentos = RequestForwarding::where('receiver_id', $user->id)->get(['status', 'created_at', 'updated_at']);
+        $porMes = fn ($linhas, string $coluna) => $meses->map(fn ($mes) => $linhas->filter(fn ($l) => $l->$coluna->isSameMonth($mes, true))->count())->all();
 
-        $estatisticasMensais = [];
-        for ($i = 5; $i >= 0; $i--) {
-            $mes = Carbon::now()->subMonths($i);
-            $startOfMonth = $mes->copy()->startOfMonth();
-            $endOfMonth   = $mes->copy()->endOfMonth();
-
-            $processados = RequestForwarding::where('receiver_id', $user->id)
-                ->whereIn('status', ['finalizado', 'indeferido'])
-                ->whereBetween('updated_at', [$startOfMonth, $endOfMonth])
-                ->count();
-
-            $estatisticasMensais[] = [
-                'mes'   => $mes->format('M/Y'),
-                'total' => $processados,
-            ];
-        }
-
-        $statusStats = RequestForwarding::where('receiver_id', $user->id)
-            ->select('status', DB::raw('count(*) as total'))
-            ->groupBy('status')
-            ->get();
-
-        return response()->json([
-            'totalProcessados'   => $totalProcessados,
-            'totalEncaminhados'  => $totalEncaminhados,
-            'totalDevolvidos'    => $totalDevolvidos,
-            'estatisticasMensais' => $estatisticasMensais,
-            'statusStats'        => $statusStats,
+        return view('diretor-geral.reports', [
+            'data' => $this->getDiretorData($user, $inicio, $fim),
+            'evolucao' => [
+                'rotulos' => $meses->map(fn ($mes) => ucfirst($mes->locale('pt_BR')->translatedFormat('M/y')))->all(),
+                'series' => [
+                    ['nome' => 'Recebidos', 'cor' => '#047857', 'dados' => $porMes($encaminhamentos, 'created_at')],
+                    ['nome' => 'Processados', 'cor' => '#0284c7', 'dados' => $porMes($encaminhamentos->whereIn('status', ['finalizado', 'indeferido']), 'updated_at')],
+                    ['nome' => 'Devolvidos', 'cor' => '#db2777', 'dados' => $porMes($encaminhamentos->where('status', 'devolvido'), 'updated_at')],
+                ],
+            ],
+            'periodo' => $periodo,
+            // Os PDFs saem com o mesmo recorte que está na tela.
+            'filtrosPdf' => $parametros + ['period' => $periodo, 'startDate' => $inicio->toDateString(), 'endDate' => $fim->toDateString()],
+            'routePrefix' => $routePrefix,
+            'parametros' => $parametros,
         ]);
     }
 
@@ -259,7 +224,7 @@ class DiretorGeralController extends Controller
             $requerimento->finalizado_por = Auth::user()->name;
             $requerimento->save();
 
-             $aluno = \App\Models\User::where('cpf', $requerimento->cpf)
+             $aluno = \App\Models\User::whereIn('cpf', \App\Models\User::formasDoCpf($requerimento->cpf))
             ->orWhere('email', $requerimento->email)
             ->first();
 
@@ -307,7 +272,7 @@ class DiretorGeralController extends Controller
         $requerimento->status = 'devolvido';
         $requerimento->save();
 
-        $aluno = \App\Models\User::where('cpf', $requerimento->cpf)
+        $aluno = \App\Models\User::whereIn('cpf', \App\Models\User::formasDoCpf($requerimento->cpf))
         ->orWhere('email', $requerimento->email)
         ->first();
 
@@ -340,6 +305,12 @@ class DiretorGeralController extends Controller
     private function resolvePeriod(string $period, Request $request): array
     {
         switch ($period) {
+            case 'todos':
+                $primeiro = RequestForwarding::where('receiver_id', Auth::id())->min('created_at');
+                $start = ($primeiro ? Carbon::parse($primeiro) : Carbon::now())->startOfDay();
+                $end   = Carbon::now()->endOfDay();
+                $texto = 'Todo o período';
+                break;
             case 'mes-atual':
                 $start = Carbon::now()->startOfMonth();
                 $end   = Carbon::now()->endOfMonth();

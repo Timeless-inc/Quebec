@@ -2,7 +2,621 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+    font-family: 'Figtree';
+    src: url('/fonts/figtree-variable.ttf') format('truetype');
+    font-weight: 300 900;
+    font-display: swap;
+}
+
+[x-cloak] {
+    display: none !important;
+}
+
 input[type="password"]::-ms-reveal,
 input[type="password"]::-ms-clear {
     display: none;
+}
+
+@layer base {
+    /* Cores dos status: usadas nas legendas (swatches) e lidas pelo cradt-charts.js. Iguais às tags (.tone-*). */
+    :root {
+        --status-em_andamento: #0284c7;
+        --status-pendente: #f59e0b;
+        --status-encaminhado: #8b5cf6;
+        --status-devolvido: #ec4899;
+        --status-finalizado: #10a557;
+        --status-indeferido: #dc2626;
+    }
+}
+
+@layer components {
+    .auth-page {
+        accent-color: #047857;
+        caret-color: #047857;
+    }
+
+    .auth-page ::selection {
+        background-color: #C6F36B;
+        color: #063B2E;
+    }
+
+    .auth-input {
+        @apply block h-12 w-full rounded-[10px] border border-esmeralda/30 bg-menta/30 px-3.5 text-base text-tinta caret-esmeralda transition-colors placeholder:text-musgo/85 hover:border-esmeralda/60 focus:border-esmeralda focus:bg-white focus:outline-none focus:ring-4 focus:ring-campus/25 disabled:cursor-not-allowed disabled:border-musgo/20 disabled:bg-slate-100 disabled:text-musgo aria-[invalid=true]:border-red-600 aria-[invalid=true]:focus:ring-red-500/20;
+    }
+
+    select.auth-input {
+        @apply pr-10;
+    }
+
+    .auth-button {
+        @apply inline-flex h-12 items-center justify-center rounded-[10px] bg-esmeralda px-5 text-base font-bold text-white transition-colors hover:bg-floresta focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-campus/40 disabled:cursor-wait disabled:opacity-70;
+    }
+
+    .auth-button-secondary {
+        @apply inline-flex h-12 items-center justify-center rounded-[10px] border border-musgo/30 bg-white px-5 text-base font-semibold text-floresta transition-colors hover:border-musgo/50 hover:bg-menta/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-campus/30;
+    }
+
+    /* Painel da equipe (CRADT): 44px no toque (celular), 40px no mouse (mesma altura dos campos de busca). Foco com anel sólido (contraste mínimo de 3:1). */
+    .btn-sre {
+        @apply inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg border px-3.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-esmeralda focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-70 sm:h-10;
+    }
+
+    .btn-sre-primary {
+        @apply btn-sre border-esmeralda bg-esmeralda text-white hover:border-floresta hover:bg-floresta;
+    }
+
+    .btn-sre-outline {
+        @apply btn-sre border-musgo/30 bg-white text-floresta hover:border-musgo/50 hover:bg-menta/60;
+    }
+
+    /* Botões de decisão: cada um na cor do status que ele produz (mesma do filtro e da tag). */
+    .btn-sre-danger {
+        @apply btn-sre border-red-200 bg-red-50 text-red-800 hover:border-red-400 hover:bg-red-100 focus-visible:ring-red-600;
+    }
+
+    .btn-sre-amber {
+        @apply btn-sre border-amber-300 bg-amber-50 text-amber-900 hover:border-amber-500 hover:bg-amber-100 focus-visible:ring-amber-600;
+    }
+
+    .btn-sre-violet {
+        @apply btn-sre border-violet-200 bg-violet-50 text-violet-800 hover:border-violet-400 hover:bg-violet-100 focus-visible:ring-violet-600;
+    }
+
+    .btn-sre-pink {
+        @apply btn-sre border-pink-200 bg-pink-50 text-pink-800 hover:border-pink-400 hover:bg-pink-100 focus-visible:ring-pink-600;
+    }
+
+    /* Tons de status: fonte única para tags, filtros e ícones. "-solid" é o estado ativo/selecionado. */
+    .tone-forest { @apply bg-white text-floresta ring-musgo/25; }
+    .tone-sky { @apply bg-sky-50 text-sky-800 ring-sky-200; }
+    .tone-amber { @apply bg-amber-50 text-amber-900 ring-amber-300; }
+    .tone-emerald { @apply bg-menta text-floresta ring-campus/40; }
+    .tone-red { @apply bg-red-50 text-red-800 ring-red-200; }
+    .tone-violet { @apply bg-violet-50 text-violet-800 ring-violet-200; }
+    .tone-pink { @apply bg-pink-50 text-pink-800 ring-pink-200; }
+
+    .tone-forest-solid { @apply bg-floresta text-white ring-floresta; }
+    .tone-sky-solid { @apply bg-sky-700 text-white ring-sky-700; }
+    .tone-amber-solid { @apply bg-amber-700 text-white ring-amber-700; }
+    .tone-emerald-solid { @apply bg-esmeralda text-white ring-esmeralda; }
+    .tone-red-solid { @apply bg-red-700 text-white ring-red-700; }
+    .tone-violet-solid { @apply bg-violet-700 text-white ring-violet-700; }
+    .tone-pink-solid { @apply bg-pink-700 text-white ring-pink-700; }
+
+    /*
+     * Shell do painel da equipe: sidebar fixa (menu em gaveta abaixo de 1024px) e barra superior com abas.
+     * O layout ainda carrega o Bootstrap, cujas utilitárias (p-3 a p-5, gap-*, border, shadow-*) usam !important.
+     * Por isso as estruturas repetidas ficam em classes sre-* (sem colisão); no markup solto, usar o modificador "!".
+     */
+    .sre-container {
+        @apply mx-auto w-full max-w-[90rem] px-4 sm:px-6 lg:px-8;
+    }
+
+    .sre-sidebar {
+        @apply fixed inset-y-0 left-0 z-40 flex w-64 flex-col overflow-hidden bg-floresta text-white;
+    }
+
+    @media (max-width: 1023.98px) {
+        .sre-sidebar {
+            transform: translateX(-100%);
+            visibility: hidden;
+            transition: transform 200ms ease-out, visibility 0s linear 200ms;
+        }
+
+        .sre-sidebar[data-open="true"] {
+            transform: none;
+            visibility: visible;
+            transition: transform 200ms ease-out;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .sre-sidebar,
+        .sre-sidebar[data-open="true"] {
+            transition: none;
+        }
+    }
+
+    .sre-sidebar-topo {
+        @apply flex items-center justify-between gap-2 px-4 pb-2 pt-6;
+    }
+
+    .sre-logo-mark {
+        display: none;
+    }
+
+    /* Sidebar recolhida (só em telas largas; no celular o menu em gaveta é sempre completo). Estado em html[data-sidebar]. */
+    @media (min-width: 1024px) {
+        .sre-main {
+            padding-left: 16rem;
+        }
+
+        html[data-sidebar="collapsed"] .sre-main {
+            padding-left: 5rem;
+        }
+
+        html[data-sidebar="collapsed"] .sre-sidebar {
+            width: 5rem;
+        }
+
+        html[data-sidebar="collapsed"] .sre-logo-full {
+            display: none;
+        }
+
+        html[data-sidebar="collapsed"] .sre-sidebar-topo {
+            flex-direction: column;
+        }
+
+        html[data-sidebar="collapsed"] .sre-logo-mark {
+            display: block;
+        }
+
+        html[data-sidebar="collapsed"] .sre-nav-label {
+            @apply sr-only;
+        }
+
+        html[data-sidebar="collapsed"] .sre-nav-link {
+            justify-content: center;
+            padding-inline: 0;
+        }
+    }
+
+    @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+        .sre-main {
+            transition: padding-left 200ms ease-out;
+        }
+
+        .sre-sidebar {
+            transition: width 200ms ease-out;
+        }
+    }
+
+    .sre-nav-link {
+        @apply flex h-11 items-center gap-3 rounded-xl px-3.5 text-[15px] font-semibold text-white/85 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lima;
+    }
+
+    .sre-nav-link[aria-current="page"] {
+        @apply bg-esmeralda text-white;
+    }
+
+    .sre-topbar {
+        @apply sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-musgo/10 bg-white px-4 sm:px-6 lg:px-8;
+    }
+
+    /* Abas como as do navegador: mesma largura (encolhem juntas); só a ativa tem contorno e abre para o fundo da página. */
+    .sre-tab {
+        @apply relative flex h-10 w-48 min-w-32 items-center rounded-t-lg border border-transparent px-1 text-sm font-semibold text-musgo transition-colors hover:bg-menta/40;
+    }
+
+    .sre-tab[data-active="true"] {
+        @apply border-musgo/15 border-b-papel bg-papel text-floresta;
+    }
+
+    .sre-tab > a {
+        @apply block h-full min-w-0 flex-1 truncate rounded-md px-2.5 leading-[38px] transition-colors hover:text-floresta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-esmeralda;
+    }
+
+    .sre-tab > button {
+        @apply grid h-6 w-6 shrink-0 place-items-center rounded text-xs text-musgo transition-colors hover:bg-menta hover:text-floresta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-esmeralda;
+    }
+
+    /* Painel de notificações (sino da sidebar) e aviso rápido */
+    .sre-pop {
+        box-shadow: 0 2px 4px rgb(6 59 46 / 0.06), 0 12px 32px rgb(6 59 46 / 0.14);
+        transform-origin: bottom left;
+    }
+
+    /* Fixo para sair da sidebar (que corta o conteúdo): ao lado dela em telas largas, sobre a gaveta no celular. */
+    .sre-notif-painel {
+        bottom: 7.75rem; /* no celular abre acima do botão, sem cobri-lo */
+        left: 0.75rem;
+        right: 0.75rem;
+        max-height: min(34rem, calc(100vh - 8.5rem));
+    }
+
+    .sre-notif-contador {
+        @apply ml-auto h-5 min-w-5 rounded-full bg-red-700 px-1 text-center text-[11px] font-bold leading-5 text-white;
+    }
+
+    @media (min-width: 1024px) {
+        .sre-notif-painel {
+            bottom: 0.75rem;
+            max-height: min(34rem, calc(100vh - 1.5rem));
+            left: 16.5rem;
+            right: auto;
+            width: 24rem;
+        }
+
+        html[data-sidebar="collapsed"] .sre-notif-painel {
+            left: 5.5rem;
+        }
+
+        html[data-sidebar="collapsed"] .sre-notif-contador {
+            position: absolute;
+            right: 0.25rem;
+            top: 0;
+        }
+    }
+
+    .sre-notif-lista {
+        scrollbar-width: thin;
+        scrollbar-color: rgb(61 90 78 / 0.4) transparent;
+    }
+
+    .sre-toast {
+        @apply fixed left-3 right-3 top-16 z-[9999] overflow-hidden rounded-xl border border-musgo/15 bg-white py-3.5 pl-4 pr-5 text-sm font-semibold text-tinta sm:left-auto sm:right-6 sm:w-96;
+        box-shadow: 0 2px 4px rgb(6 59 46 / 0.06), 0 12px 32px rgb(6 59 46 / 0.16);
+    }
+
+    .sre-toast-timer {
+        @apply absolute bottom-0 left-0 h-1 w-full bg-campus;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        .sre-pop,
+        .sre-toast {
+            animation: sre-pop-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+        }
+    }
+
+    @keyframes sre-pop-in {
+        from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+        to { opacity: 1; transform: none; }
+    }
+
+    /* Superfícies de conteúdo */
+    .sre-card {
+        @apply rounded-2xl border border-musgo/15 bg-white;
+        box-shadow: 0 1px 2px rgb(6 59 46 / 0.05), 0 2px 8px rgb(6 59 46 / 0.04);
+    }
+
+    .sre-card-title {
+        @apply flex items-center gap-2.5 text-base font-bold leading-tight text-floresta;
+    }
+
+    .sre-card-title > i {
+        @apply w-5 text-center text-lg text-esmeralda;
+    }
+
+    .sre-kpi {
+        @apply flex min-w-0 items-center gap-3 rounded-2xl p-4 ring-1 ring-inset transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-esmeralda;
+    }
+
+    .sre-kpi-icon {
+        @apply grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/70 text-base;
+    }
+
+    .auth-link {
+        @apply rounded font-semibold text-esmeralda underline-offset-4 transition-colors hover:text-floresta hover:underline focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-campus/30;
+    }
+}
+
+/* Painel: o espaço da barra de rolagem fica sempre reservado, para telas curtas e longas começarem no mesmo ponto.
+   Fora de @layer porque "modal-open" é posta pelo Bootstrap em tempo de execução. */
+html:has(.sre-main) {
+    scrollbar-gutter: stable;
+}
+
+/* O Bootstrap compensa a barra ao abrir um modal (estilo inline); com o espaço já reservado, isso deslocaria a tela. */
+html:has(.sre-main) body.modal-open {
+    padding-right: 0 !important;
+}
+
+/* Dropdown com o visual do sistema, inclusive a lista aberta. Continua sendo o select nativo (teclado e leitor de tela).
+   Vale em Chrome, Edge e Brave; nos outros navegadores a lista aberta segue a do sistema operacional. */
+@supports (appearance: base-select) {
+    select.auth-input,
+    select.auth-input::picker(select) {
+        appearance: base-select;
+    }
+
+    select.auth-input {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        min-height: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        padding-block: 0;
+        padding-right: 0.875rem;
+        background-image: none;
+        cursor: pointer;
+    }
+
+    select.auth-input:disabled {
+        cursor: not-allowed;
+    }
+
+    select.auth-input::picker-icon {
+        content: '';
+        flex: none;
+        width: 0.5rem;
+        height: 0.5rem;
+        margin-left: auto;
+        border: solid theme('colors.esmeralda');
+        border-width: 0 2px 2px 0;
+        transform: translateY(-2px) rotate(45deg);
+    }
+
+    select.auth-input:open::picker-icon {
+        transform: translateY(2px) rotate(225deg);
+    }
+
+    select.auth-input::picker(select) {
+        margin-block: 0.375rem;
+        max-height: min(20rem, 50vh);
+        overflow-y: auto;
+        padding: 0.375rem;
+        border: 1px solid theme('colors.esmeralda / 25%');
+        border-radius: 12px;
+        background: #fff;
+        box-shadow: 0 12px 32px theme('colors.floresta / 18%');
+        scrollbar-width: thin;
+        scrollbar-color: theme('colors.esmeralda / 40%') transparent;
+    }
+
+    select.auth-input option {
+        gap: 0.75rem;
+        min-height: 2.5rem;
+        padding: 0.5rem 0.75rem;
+        border-radius: 8px;
+        color: theme('colors.tinta');
+        white-space: normal;
+        cursor: pointer;
+    }
+
+    select.auth-input option:hover,
+    select.auth-input option:focus-visible,
+    select.auth-input option:checked {
+        background: theme('colors.menta');
+        color: theme('colors.floresta');
+    }
+
+    select.auth-input option:focus-visible {
+        outline: 2px solid theme('colors.esmeralda');
+        outline-offset: -2px;
+    }
+
+    select.auth-input option:checked {
+        font-weight: 600;
+    }
+
+    select.auth-input option::checkmark {
+        order: 1;
+        margin-left: auto;
+        color: theme('colors.esmeralda');
+    }
+}
+
+/* Dropdown longo com busca (resources/js/select-busca.js): mesmo visual da lista dos demais dropdowns. */
+.sre-busca {
+    position: relative;
+}
+
+.sre-busca > input.auth-input {
+    padding-right: 2.5rem;
+    text-overflow: ellipsis;
+}
+
+.sre-busca::after {
+    content: '';
+    position: absolute;
+    top: 1.15rem;
+    right: 1.1rem;
+    width: 0.5rem;
+    height: 0.5rem;
+    border: solid theme('colors.esmeralda');
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+    pointer-events: none;
+}
+
+.sre-busca-lista {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    overflow-y: auto;
+    padding: 0.375rem;
+    border: 1px solid theme('colors.esmeralda / 25%');
+    border-radius: 12px;
+    background: #fff;
+    color: theme('colors.tinta');
+    box-shadow: 0 12px 32px theme('colors.floresta / 18%');
+    scrollbar-width: thin;
+    scrollbar-color: theme('colors.esmeralda / 40%') transparent;
+}
+
+.sre-busca-lista [role="option"] {
+    display: flex;
+    align-items: center;
+    min-height: 2.5rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.sre-busca-lista [role="option"]:hover,
+.sre-busca-lista [role="option"][aria-selected="true"] {
+    background: theme('colors.menta');
+    color: theme('colors.floresta');
+}
+
+.sre-busca-lista [role="option"][aria-selected="true"] {
+    font-weight: 600;
+}
+
+.sre-busca-lista [role="option"][aria-selected="true"]::after {
+    content: '\2713';
+    margin-left: auto;
+    padding-left: 0.75rem;
+    color: theme('colors.esmeralda');
+}
+
+.sre-busca-lista [role="option"][data-ativo] {
+    background: theme('colors.menta');
+    outline: 2px solid theme('colors.esmeralda');
+    outline-offset: -2px;
+}
+
+.sre-busca-lista [role="option"][aria-disabled="true"] {
+    background: transparent;
+    color: theme('colors.musgo / 60%');
+    cursor: not-allowed;
+}
+
+.sre-busca-grupo {
+    padding: 0.5rem 0.75rem 0.25rem;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: theme('colors.musgo');
+}
+
+/* Calendário dos campos de data (resources/js/calendario.js). */
+.sre-data {
+    position: relative;
+}
+
+.sre-data > input.auth-input {
+    padding-right: 2.75rem;
+}
+
+.sre-data > input::-webkit-calendar-picker-indicator {
+    display: none;
+}
+
+.sre-data-botao {
+    position: absolute;
+    top: 50%;
+    right: 0.25rem;
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 8px;
+    color: theme('colors.esmeralda');
+    transform: translateY(-50%);
+}
+
+.sre-data-botao:hover,
+.sre-calendario button:hover {
+    background: theme('colors.menta');
+}
+
+.sre-data-botao:focus-visible,
+.sre-calendario button:focus-visible {
+    outline: 2px solid theme('colors.esmeralda');
+    outline-offset: -2px;
+}
+
+.sre-calendario {
+    position: fixed;
+    inset: auto;
+    width: 19rem;
+    margin: 0;
+    padding: 0.75rem;
+    border: 1px solid theme('colors.esmeralda / 25%');
+    border-radius: 12px;
+    background: #fff;
+    color: theme('colors.tinta');
+    box-shadow: 0 12px 32px theme('colors.floresta / 18%');
+}
+
+.sre-calendario button {
+    border-radius: 8px;
+}
+
+.sre-calendario-topo,
+.sre-calendario-rodape {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.sre-calendario-topo strong {
+    flex: 1;
+    white-space: nowrap;
+    text-align: center;
+    color: theme('colors.floresta');
+}
+
+.sre-calendario-topo strong::first-letter {
+    text-transform: uppercase;
+}
+
+.sre-calendario-topo button {
+    width: 2rem;
+    height: 2rem;
+    font-size: 1.25rem;
+    line-height: 1;
+    color: theme('colors.esmeralda');
+}
+
+.sre-calendario table {
+    width: 100%;
+    margin-block: 0.5rem;
+    table-layout: fixed;
+    text-align: center;
+}
+
+.sre-calendario th {
+    padding-block: 0.25rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: theme('colors.musgo');
+}
+
+.sre-calendario td button {
+    width: 100%;
+    height: 2.25rem;
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.sre-calendario td button[data-fora] {
+    color: theme('colors.musgo / 60%');
+}
+
+.sre-calendario td button[aria-current="date"] {
+    box-shadow: inset 0 0 0 1px theme('colors.esmeralda');
+    font-weight: 700;
+}
+
+.sre-calendario td[aria-selected="true"] button {
+    background: theme('colors.esmeralda');
+    color: #fff;
+    font-weight: 700;
+}
+
+.sre-calendario td button[aria-disabled="true"] {
+    background: transparent;
+    color: theme('colors.musgo / 35%');
+    cursor: not-allowed;
+}
+
+.sre-calendario-rodape button {
+    padding: 0.375rem 0.75rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: theme('colors.esmeralda');
 }

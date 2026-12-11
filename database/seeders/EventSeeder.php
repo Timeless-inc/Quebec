@@ -2,28 +2,48 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
+use App\Http\Controllers\ApplicationController;
 use App\Models\Event;
+use App\Models\RequisitionTypeEvent;
 use App\Models\User;
-use Faker\Factory;
+use Illuminate\Database\Seeder;
 
+/**
+ * Períodos de exemplo em torno de hoje. Cada tipo com evento fica restrito: o aluno só consegue abri-lo dentro do período.
+ * Não há eventos passados porque o sistema não os exibe.
+ */
 class EventSeeder extends Seeder
 {
-    public function run()
+    public function run(): void
     {
-        $faker = Factory::create();
-        $users = User::all();
+        $cradt = User::where('role', 'Cradt')->firstOrFail();
+        $aluno = User::where('email', 'aluno@aluno.com')->first();
+        $tipos = app(ApplicationController::class)->getTiposRequisicao();
 
-        // Creates 10 random events
-        for ($i = 0; $i < 4; $i++) {
-            $startDate = $faker->dateTimeBetween('now', '+1 year');
-            $endDate = $faker->dateTimeBetween($startDate, $startDate->format('Y-m-d').' +10 days');
-            
+        // [tipo, início e fim em dias a partir de hoje, exceção para um aluno]
+        $eventos = [
+            [2, -5, 10, null],    // aberto: Ajuste de Matrícula Semestral
+            [21, -20, 2, null],   // encerrando: Justificativa de falta ou 2ª chamada
+            [20, -10, 25, null],  // aberto: Isenção de disciplinas
+            [27, 15, 45, null],   // em breve: Trancamento de Matrícula
+            [23, 60, 90, null],   // em breve: Reabertura de Matrícula
+            [28, 120, 135, null], // mais adiante: Transferência de Turno
+            [27, -1, 6, $aluno],  // exceção: o aluno de teste já pode trancar
+        ];
+
+        foreach ($eventos as [$tipo, $inicio, $fim, $excecao]) {
+            RequisitionTypeEvent::updateOrCreate(['requisition_type_id' => $tipo], ['requires_event' => true]);
+
+            $comeca = today()->addDays($inicio);
             Event::create([
-                'title' => $faker->sentence(3),
-                'start_date' => $startDate,
-                'end_date' => $endDate,
-                'created_by' => $users->random()->id
+                'requisition_type_id' => $tipo,
+                'title' => $tipos[$tipo] . ' ' . $comeca->year . '.' . ($comeca->month <= 6 ? 1 : 2),
+                'start_date' => $comeca,
+                'end_date' => today()->addDays($fim),
+                'is_active' => true,
+                'created_by' => $cradt->id,
+                'is_exception' => (bool) $excecao,
+                'exception_user_id' => $excecao?->id,
             ]);
         }
     }

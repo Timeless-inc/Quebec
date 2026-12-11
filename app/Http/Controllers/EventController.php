@@ -170,7 +170,7 @@ class EventController extends Controller
 
     public function searchByCpf($cpf)
     {
-        $user = User::where('cpf', $cpf)->first();
+        $user = User::whereIn('cpf', User::formasDoCpf($cpf))->first();
 
         if ($user) {
             return response()->json([
@@ -262,16 +262,6 @@ class EventController extends Controller
         $eventEndDate = Carbon::parse($event->end_date)->endOfDay();
 
         return $today->betweenIncluded($eventStartDate, $eventEndDate);
-    }
-
-    public function getAvailableEventsForToday()
-    {
-        $today = Carbon::today();
-        
-        return Event::where('is_active', true)
-            ->whereDate('start_date', '<=', $today)
-            ->whereDate('end_date', '>=', $today)
-            ->get();
     }
 
     public function scopeActiveForUser($query, $userId, $isCradt = false)

@@ -7,7 +7,8 @@ function fetchNotifications() {
     const notificationList = document.getElementById('notifications');
     if (!notificationList) return;
 
-    fetch('/notifications')
+    // X-Requested-With: sem login o Laravel responde 401 em vez de redirecionar e gravar /notifications como destino do próximo login.
+    fetch('/notifications', { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
         .then(response => {
             if (!response.ok) {
                 throw new Error(`HTTP error! status: ${response.status}`);
@@ -29,6 +30,12 @@ function fetchNotifications() {
  * Atualiza a interface de notificações e o estado do botão.
  */
 function updateNotificationUI() {
+    // Layouts com o sino novo (layouts/notificacoes-script.blade.php) desenham a lista e o contador por conta própria.
+    if (typeof window.sreRenderNotificacoes === 'function') {
+        window.sreRenderNotificacoes(notifications);
+        return;
+    }
+
     const notificationCount = notifications.filter(n => !n.is_read).length;
 
     // Atualiza o estado do botão de notificações

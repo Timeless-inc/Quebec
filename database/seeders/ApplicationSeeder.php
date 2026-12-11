@@ -3,7 +3,7 @@
 namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
-use App\Models\ApplicationRequest;
+use Illuminate\Support\Facades\DB;
 use App\Models\User;
 use Faker\Factory as Faker;
 use Illuminate\Support\Str;
@@ -79,39 +79,42 @@ class ApplicationSeeder extends Seeder
             'Vitória de Santo Antão'
         ];
 
-        for ($i = 0; $i < 1000; $i++) {
-            $statusOptions = ['pendente', 'em_andamento', 'finalizado', 'indeferido'];
-            $status = $faker->randomElement($statusOptions);
+        // Simulação com 20 mil; SEED_TOTAL muda a quantidade.
+        $total = (int) env('SEED_TOTAL', 20000);
+        $lote = [];
 
-             // Se o status for 'finalizado' ou 'indeferido', use um usuário real
-             $finalizadoPor = null;
-             $resolvedAt = null;
-             $tempoResolucao = null;
-             
-             if ($status === 'finalizado' || $status === 'indeferido') {
-                 // Pegar aleatoriamente um usuário da coleção
-                 $randomUser = $users->random();
-                 $finalizadoPor = $randomUser->name;
-                 $resolvedAt = $faker->dateTimeBetween('-1 month', 'now');
-                 $tempoResolucao = $faker->numberBetween(1, 120);
-             }
-            
+        // 12% nos últimos 30 dias (para os filtros curtos) e o resto espalhado por dois anos e meio.
+        for ($i = 0; $i < $total; $i++) {
+            $recente = $i < $total * 0.12;
+            $criado = now()->subDays($recente ? $faker->numberBetween(0, 29) : $faker->numberBetween(30, 900))
+                ->subMinutes($faker->numberBetween(0, 600));
+
+            // Os recentes ainda estão na fila; os antigos, quase todos resolvidos.
+            $status = $faker->randomElement($recente
+                ? ['em_andamento', 'em_andamento', 'em_andamento', 'pendente', 'pendente', 'finalizado', 'indeferido']
+                : ['finalizado', 'finalizado', 'finalizado', 'finalizado', 'finalizado', 'indeferido', 'indeferido', 'pendente', 'em_andamento']);
+
+            // De 5 horas a 12 dias, para preencher todas as faixas de tempo de resolução; nunca no futuro.
+            $resolvido = in_array($status, ['finalizado', 'indeferido'])
+                ? $criado->copy()->addHours($faker->randomElement([5, 30, 60, 100, 288]))->min(now())
+                : null;
+
             // Cria um objeto dadosExtra com valores aleatórios
             $dadosExtra = [
-                'ano' => $faker->year,
-                'semestre' => $faker->randomElement([1, 2]),
+                'ano' => $criado->year,
+                'semestre' => $criado->month <= 6 ? 1 : 2,
                 'via' => $faker->randomElement(['1ª via', '2ª via']),
                 'opcao_reintegracao' => $faker->randomElement(['Reintegração', 'Estágio', 'Entrega do Relatório de Estágio', 'TCC']),
                 'componente_curricular' => $faker->sentence(3),
                 'nome_professor' => $faker->name,
                 'unidade' => $faker->randomElement(['1ª unidade', '2ª unidade', '3ª unidade', '4ª unidade', 'Exame Final']),
-                'ano_semestre' => $faker->randomElement(['2024.1', '2024.2', '2025.1'])
+                'ano_semestre' => $criado->year . '.' . ($criado->month <= 6 ? 1 : 2)
             ];
         
-            ApplicationRequest::create([
-                'key' => Str::uuid(),
+            $lote[] = [
+                'key' => (string) Str::uuid(),
                 'nomeCompleto' => $faker->name,
-                'cpf' => $faker->cpf,
+                'cpf' => $faker->cpf(false),
                 'celular' => $faker->phoneNumber,
                 'email' => $faker->firstName($faker->name) . '@discente.ifpe.edu.br',
                 'rg' => $faker->rg,
@@ -124,14 +127,23 @@ class ApplicationSeeder extends Seeder
                 'turno' => $faker->randomElement(['Manhã', 'Tarde']),
                 'tipoRequisicao' => $faker->randomElement($tipoRequisicaoOptions),
                 'observacoes' => $faker->sentence,
-                'resposta' => $faker->sentence,
-                'status' => $faker->randomElement($statusOptions),
+                'resposta' => $resolvido ? $faker->sentence : null,
+                'status' => $status,
                 'motivo' => $faker->optional(0.3)->sentence(),
-                'dadosExtra' => json_encode($dadosExtra),
-                'finalizado_por' => $finalizadoPor,
-                'resolved_at' => $resolvedAt,
-                'tempoResolucao' => $tempoResolucao
-            ]);
+                // codificado duas vezes, como o app grava (cast "array" sobre json_encode)
+                'dadosExtra' => json_encode(json_encode($dadosExtra)),
+                'finalizado_por' => $resolvido ? $users->random()->name : null,
+                'resolved_at' => $resolvido,
+                'tempoResolucao' => $resolvido ? (int) $criado->diffInHours($resolvido) : null,
+                'created_at' => $criado,
+                'updated_at' => $resolvido ?? $criado
+            ];
+
+            // Inserção em lotes: uma a uma levaria vários minutos.
+            if (count($lote) === 1000 || $i === $total - 1) {
+                DB::table('requerimentos')->insert($lote);
+                $lote = [];
+            }
         }
     }
 }

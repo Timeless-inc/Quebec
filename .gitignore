@@ -6,6 +6,7 @@
 /storage/*.key
 /storage/pail
 /vendor
+/docs
 .env
 .env.backup
 .env.production
@@ -16,10 +17,14 @@ Homestead.yaml
 npm-debug.log
 yarn-error.log
 /auth.json
+/secret/
+/rclone.conf
 /.fleet
 /.idea
 /.nova
 /.vscode
+/.claude
+/.impeccable
 /.zed
 
 storage/

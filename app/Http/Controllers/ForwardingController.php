@@ -240,7 +240,7 @@ class ForwardingController extends Controller
             $requerimento->finalizado_por = Auth::user()->name;
             $requerimento->save();
 
-            $aluno = User::where('cpf', $requerimento->cpf)
+            $aluno = User::whereIn('cpf', \App\Models\User::formasDoCpf($requerimento->cpf))
             ->orWhere('email', $requerimento->email)
             ->first();
 
@@ -289,7 +289,7 @@ class ForwardingController extends Controller
         $requerimento->status = 'devolvido';
         $requerimento->save();
 
-         $aluno = User::where('cpf', $requerimento->cpf)
+         $aluno = User::whereIn('cpf', \App\Models\User::formasDoCpf($requerimento->cpf))
         ->orWhere('email', $requerimento->email)
         ->first();
 

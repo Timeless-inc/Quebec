@@ -13,477 +13,181 @@ use Barryvdh\DomPDF\Facade\Pdf;
 
 class CradtReportController extends Controller
 {
-    private $mapeamentoCampos = [
-        'tipoRequisicao' => 'tipo',
-        'finalizado_por' => 'responsavel',
-        'status' => 'status',
-        'turno' => 'turno',
-        'curso' => 'curso'
+    // Agrupamentos da pizza "Distribuição".
+    public const GRUPOS = [
+        'tipo' => 'Tipo', 'curso' => 'Curso', 'turno' => 'Turno', 'situacao' => 'Situação do aluno',
+        'responsavel' => 'Responsável', 'tempo' => 'Tempo de resolução',
     ];
 
-    private $filtrosDisponiveis = [
-        'tipo' => 'tipoRequisicao',
+    private const FAIXAS_TEMPO = ['Menos de 1 dia', '1 dia', '2 dias', '3-7 dias', 'Mais de 7 dias'];
+
+    // Valor de cada agrupamento, em SQL fixo (nada daqui vem do usuário). NULL = a linha não entra nele.
+    private const SQL_GRUPOS = [
         'status' => 'status',
-        'turno' => 'turno',
-        'curso' => 'curso',
-        'responsavel' => 'finalizado_por',
-        'tempoResolucao' => 'tempoResolucao'
+        'tipo' => "COALESCE(NULLIF(tipoRequisicao, ''), 'Não informado')",
+        'curso' => "COALESCE(NULLIF(curso, ''), 'Não informado')",
+        'turno' => "COALESCE(NULLIF(turno, ''), 'Não informado')",
+        'situacao' => "COALESCE(NULLIF(situacao, ''), 'Não informado')",
+        'responsavel' => "CASE WHEN finalizado_por IN ('', 'null', 'N/A', 'Não Atribuído') THEN NULL ELSE finalizado_por END",
+        'tempo' => "CASE WHEN resolved_at IS NULL THEN NULL
+            WHEN TIMESTAMPDIFF(HOUR, created_at, resolved_at) < 24 THEN 'Menos de 1 dia'
+            WHEN TIMESTAMPDIFF(HOUR, created_at, resolved_at) < 48 THEN '1 dia'
+            WHEN TIMESTAMPDIFF(HOUR, created_at, resolved_at) < 72 THEN '2 dias'
+            WHEN TIMESTAMPDIFF(HOUR, created_at, resolved_at) < 168 THEN '3-7 dias'
+            ELSE 'Mais de 7 dias' END",
+    ];
+
+    public const PERIODOS = [
+        '7' => 'Últimos 7 dias', '30' => 'Últimos 30 dias', 'mes' => 'Este mês', 'mes-anterior' => 'Mês anterior',
+        '6meses' => 'Últimos 6 meses', 'ano' => 'Este ano', 'personalizado' => 'Personalizado',
+    ];
+
+    // Parâmetro da URL => coluna. Só estas colunas podem ser filtradas.
+    private const CAMPOS_FILTRO = [
+        'status' => 'status', 'tipo' => 'tipoRequisicao', 'curso' => 'curso', 'turno' => 'turno',
+        'campus' => 'campus', 'situacao' => 'situacao', 'responsavel' => 'finalizado_por',
     ];
 
     public function index()
     {
-        //$user = Auth::user();
-        //if (!$user) {
-        //    abort(403, 'Acesso negado.');
-        //}
-        //Gate::authorize('isCradt', $user);
+        $request = request();
+        $base = $this->filtrados($request);
 
-        $requerimentos = ApplicationRequest::select('situacao', DB::raw('count(*) as total'))
-            ->groupBy('situacao')
-            ->orderByDesc('total')
-            ->get();
+        // Uma consulta por agrupamento, já contada por valor e dia: não carrega os requerimentos um a um.
+        $grupos = collect(self::SQL_GRUPOS)->map(fn ($sql) => (clone $base)->toBase()
+            ->selectRaw("$sql as valor, DATE(created_at) as dia, count(*) as total")
+            ->groupBy('valor', 'dia')->get()
+            ->whereNotNull('valor'));
 
-        $requerimentosTipo = ApplicationRequest::select('tipoRequisicao', DB::raw('count(*) as total'))
-            ->groupBy('tipoRequisicao')
-            ->orderByDesc('total')
-            ->get();
+        $opcoes = collect(self::CAMPOS_FILTRO)->except('status')->map(fn ($coluna) => ApplicationRequest::query()
+            ->whereNotNull($coluna)->whereNotIn($coluna, ['', 'null', 'N/A', 'Não Atribuído'])
+            ->distinct()->orderBy($coluna)->pluck($coluna));
 
-        $requerimentosStatus = ApplicationRequest::select('status', DB::raw('count(*) as total'))
-            ->groupBy('status')
-            ->orderByDesc('total')
-            ->get();
-
-        $requerimentosTurnos = ApplicationRequest::select('turno', DB::raw('count(*) as total'))
-            ->groupBy('turno')
-            ->orderByDesc('total')
-            ->get();
-
-        $requerimentosCursos = ApplicationRequest::select('curso', DB::raw('count(*) as total'))
-            ->groupBy('curso')
-            ->orderByDesc('total')
-            ->get();
-
-        $anosDisponiveis = DB::table('requerimentos')
-            ->select(DB::raw('YEAR(created_at) as ano'))
-            ->distinct()
-            ->orderBy('ano')
-            ->pluck('ano')
-            ->toArray();
-
-        if (empty($anosDisponiveis)) {
-            $anosDisponiveis = [date('Y')];
-        }
-
-        $filtrosDisponiveis = array_keys($this->filtrosDisponiveis);
-
-        return view('cradt-report.index', compact(
-            'requerimentos',
-            'requerimentosTipo',
-            'requerimentosStatus',
-            'requerimentosTurnos',
-            'requerimentosCursos',
-            'anosDisponiveis',
-            'filtrosDisponiveis'
-        ));
+        return view('cradt-report.index', [
+            'porStatus' => $this->contar($grupos['status']),
+            'distribuicoes' => collect(self::GRUPOS)->map(fn ($nome, $grupo) => $this->contar($grupos[$grupo], $grupo)),
+            'evolucao' => $this->evolucao($request, $grupos),
+            'opcoes' => $opcoes,
+        ]);
     }
 
-    public function getFilteredData(Request $request)
+    private function contar($linhas, string $grupo = '')
     {
-        $mes = $request->input('mes');
-        $ano = $request->input('ano');
-        $filtro = $request->input('filtro');
-        $filtroExtra = $request->input('filtroExtra');
-        $valorFiltroExtra = $request->input('valorFiltroExtra');
+        $contagem = $linhas->groupBy('valor')->map(fn ($g) => (int) $g->sum('total'));
 
-        $query = ApplicationRequest::query();
-
-        if ($mes === 'all') {
-            $startDate = Carbon::createFromDate($ano, 1, 1)->startOfYear();
-            $endDate = Carbon::createFromDate($ano, 12, 31)->endOfYear();
-        } else {
-            $startDate = Carbon::createFromDate($ano, $mes, 1)->startOfMonth();
-            $endDate = Carbon::createFromDate($ano, $mes, 1)->endOfMonth();
+        // Faixas de tempo ficam na ordem natural; o resto, do maior para o menor.
+        if ($grupo === 'tempo') {
+            return collect(self::FAIXAS_TEMPO)->mapWithKeys(fn ($faixa) => [$faixa => $contagem[$faixa] ?? 0])->filter();
         }
 
-        $query->whereBetween('created_at', [$startDate, $endDate]);
-
-        if ($filtroExtra && $valorFiltroExtra) {
-            $query = $this->aplicarFiltroSecundario($query, $filtroExtra, $valorFiltroExtra);
-        }
-
-        $data = $this->obterDadosPorFiltro($query, $filtro, $request);
-
-        return response()->json($data);
+        return ($grupo === 'turno' ? $contagem->mapWithKeys(fn ($total, $turno) => [ucfirst($turno) => $total]) : $contagem)->sortDesc();
     }
 
-    private function aplicarFiltroSecundario($query, $filtroExtra, $valorFiltroExtra)
+    private function filtrados(Request $request)
     {
-        $filtroExtra = $this->mapearFiltroParaColuna($filtroExtra);
+        $request->validate([
+            'de' => ['nullable', 'date'],
+            'ate' => array_merge(['nullable', 'date'], $request->filled('de') ? ['after_or_equal:de'] : []),
+        ], ['ate.after_or_equal' => 'A data "Até" deve ser igual ou posterior à data "De".']);
 
-        if ($filtroExtra === 'finalizado_por') {
-            $query->whereNotNull('finalizado_por')
-                  ->where('finalizado_por', '!=', '')
-                  ->where('finalizado_por', '!=', 'null')
-                  ->where('finalizado_por', '!=', 'N/A')
-                  ->where('finalizado_por', '!=', 'Não Atribuído')
-                  ->where('finalizado_por', $valorFiltroExtra);
-        } else {
-            $query->where($filtroExtra, $valorFiltroExtra);
+        [$de, $ate] = $this->intervalo($request);
+        $query = ApplicationRequest::query()
+            ->when($de, fn ($q) => $q->where('created_at', '>=', $de))
+            ->when($ate, fn ($q) => $q->where('created_at', '<=', $ate));
+
+        foreach (self::CAMPOS_FILTRO as $campo => $coluna) {
+            $valor = $request->input($campo);
+            if (! is_string($valor) || $valor === '') {
+                continue;
+            }
+            $query->whereIn($coluna, $campo === 'status' && $valor === 'em_aberto' ? ['em_andamento', 'pendente'] : [$valor]);
         }
 
         return $query;
     }
 
-    private function obterDadosPorFiltro($query, $filtro, Request $request)
+    private function intervalo(Request $request): array
     {
-        $filtroColuna = $this->mapearFiltroParaColuna($filtro);
+        $hoje = Carbon::now();
 
-        if ($filtro === 'tempoResolucao') {
-            return $query->whereNotNull('resolved_at')
-                ->select(
-                    DB::raw('CASE 
-                        WHEN TIMESTAMPDIFF(HOUR, created_at, resolved_at) < 24 THEN "Menos de 1 dia"
-                        WHEN TIMESTAMPDIFF(HOUR, created_at, resolved_at) < 48 THEN "1 dia" 
-                        WHEN TIMESTAMPDIFF(HOUR, created_at, resolved_at) < 72 THEN "2 dias"
-                        WHEN TIMESTAMPDIFF(HOUR, created_at, resolved_at) < 168 THEN "3-7 dias"
-                        ELSE "Mais de 7 dias"
-                    END as label'),
-                    DB::raw('count(*) as total')
-                )
-                ->groupBy('label')
-                ->orderBy(DB::raw('CASE 
-                    WHEN label = "Menos de 1 dia" THEN 1
-                    WHEN label = "1 dia" THEN 2
-                    WHEN label = "2 dias" THEN 3
-                    WHEN label = "3-7 dias" THEN 4
-                    ELSE 5
-                END'))
-                ->get();
-        } elseif ($filtro === 'combinado') {
-            $primaryField = $this->mapearFiltroParaColuna($request->input('primaryField', 'tipo'));
-            $secondaryField = $this->mapearFiltroParaColuna($request->input('secondaryField', 'curso'));
-
-            return $query->select(
-                    DB::raw("CONCAT({$primaryField}, ' - ', {$secondaryField}) as label"),
-                    DB::raw('count(*) as total')
-                )
-                ->whereNotNull($primaryField)
-                ->whereNotNull($secondaryField)
-                ->where($primaryField, '!=', '')
-                ->where($secondaryField, '!=', '')
-                ->when($primaryField === 'finalizado_por' || $secondaryField === 'finalizado_por', function($q) {
-                    return $q->where('finalizado_por', '!=', 'null')
-                             ->where('finalizado_por', '!=', 'N/A')
-                             ->where('finalizado_por', '!=', 'Não Atribuído');
-                })
-                ->groupBy($primaryField, $secondaryField)
-                ->orderByDesc('total')
-                ->get();
-        } else {
-            return $query->select($filtroColuna . ' as label', DB::raw('count(*) as total'))
-                ->whereNotNull($filtroColuna)
-                ->where($filtroColuna, '!=', '')
-                ->when($filtroColuna === 'finalizado_por', function($q) {
-                    return $q->where('finalizado_por', '!=', 'null')
-                             ->where('finalizado_por', '!=', 'N/A')
-                             ->where('finalizado_por', '!=', 'Não Atribuído');
-                })
-                ->groupBy($filtroColuna)
-                ->orderByDesc('total')
-                ->get();
-        }
+        return match ($request->input('periodo')) {
+            '7' => [$hoje->copy()->subDays(6)->startOfDay(), $hoje->copy()->endOfDay()],
+            '30' => [$hoje->copy()->subDays(29)->startOfDay(), $hoje->copy()->endOfDay()],
+            'mes' => [$hoje->copy()->startOfMonth(), $hoje->copy()->endOfMonth()],
+            'mes-anterior' => [$hoje->copy()->subMonthNoOverflow()->startOfMonth(), $hoje->copy()->subMonthNoOverflow()->endOfMonth()],
+            '6meses' => [$hoje->copy()->startOfMonth()->subMonths(5), $hoje->copy()->endOfDay()],
+            'ano' => [$hoje->copy()->startOfYear(), $hoje->copy()->endOfYear()],
+            'personalizado' => [
+                $request->filled('de') ? Carbon::parse($request->input('de'))->startOfDay() : null,
+                $request->filled('ate') ? Carbon::parse($request->input('ate'))->endOfDay() : null,
+            ],
+            default => [null, null],
+        };
     }
 
-    public function getDistinctValues(Request $request)
+    // Recebidos por dia (recortes de até 2 meses) ou por mês, no total e separados por grupo.
+    private function evolucao(Request $request, $grupos): array
     {
-        $campo = $request->input('campo');
-        $campoMapeado = $this->mapearFiltroParaColuna($campo);
-        $colunaPermitida = in_array($campoMapeado, [
-            'tipoRequisicao', 'status', 'turno', 'curso', 'finalizado_por', 'tempoResolucao'
-        ]);
+        [$de, $ate] = $this->intervalo($request);
+        $ate = $ate && $ate->isPast() ? $ate : Carbon::now()->endOfDay();
+        $de ??= $ate->copy()->startOfMonth()->subMonths(5);
 
-        if (!$colunaPermitida) {
-            return response()->json(['error' => 'Campo não permitido'], 400);
+        $porDia = $de->diffInDays($ate) <= 62;
+        [$chave, $rotulo] = $porDia ? ['Y-m-d', 'd/m'] : ['Y-m', 'M/y'];
+
+        $pontos = collect();
+        for ($dia = $porDia ? $de->copy()->startOfDay() : $de->copy()->startOfMonth(); $dia <= $ate; $porDia ? $dia->addDay() : $dia->addMonth()) {
+            $pontos[$dia->format($chave)] = ucfirst($dia->locale('pt_BR')->translatedFormat($rotulo));
         }
 
-        $valores = ApplicationRequest::select($campoMapeado)
-            ->distinct()
-            ->whereNotNull($campoMapeado)
-            ->where($campoMapeado, '!=', '')
-            ->when($campoMapeado === 'finalizado_por', function($query) {
-                return $query->where('finalizado_por', '!=', 'null')
-                             ->where('finalizado_por', '!=', 'N/A')
-                             ->where('finalizado_por', '!=', 'Não Atribuído');
-            })
-            ->orderBy($campoMapeado)
-            ->pluck($campoMapeado);
+        [$primeiro, $ultimo] = [$de->toDateString(), $ate->toDateString()];
+        $naJanela = fn ($linhas) => $linhas->filter(fn ($l) => $l->dia >= $primeiro && $l->dia <= $ultimo);
+        $dados = function ($linhas) use ($pontos, $porDia) {
+            $porPonto = $linhas->groupBy(fn ($l) => substr($l->dia, 0, $porDia ? 10 : 7))->map(fn ($g) => (int) $g->sum('total'));
 
-        return response()->json($valores);
+            return $pontos->keys()->map(fn ($ponto) => $porPonto[$ponto] ?? 0)->all();
+        };
+
+        $recebidos = $naJanela($grupos['status']);
+        $series = ['total' => $recebidos->isEmpty() ? [] : [['nome' => 'Recebidos', 'dados' => $dados($recebidos)]]];
+        $unidades = ['status' => 'status', 'tipo' => 'tipos', 'curso' => 'cursos', 'turno' => 'turnos', 'responsavel' => 'responsáveis', 'tempo' => 'faixas'];
+
+        foreach ($unidades as $grupo => $unidade) {
+            $porValor = $naJanela($grupos[$grupo])->groupBy('valor')->sortByDesc(fn ($g) => $g->sum('total'));
+
+            // Até 6 valores, uma linha para cada; acima disso, os 5 maiores e a soma do resto.
+            $maiores = $porValor->count() > 6 ? $porValor->take(5) : $porValor;
+            $series[$grupo] = $maiores->map(fn ($g, $nome) => ['nome' => $grupo === 'turno' ? ucfirst($nome) : (string) $nome, 'dados' => $dados($g)])->values()->all();
+
+            $resto = $porValor->slice($maiores->count());
+            if ($resto->isNotEmpty()) {
+                $series[$grupo][] = ['nome' => 'Soma de outros ' . $resto->count() . ' ' . $unidade, 'dados' => $dados($resto->collapse()), 'resto' => true];
+            }
+        }
+
+        return ['rotulos' => $pontos->values()->all(), 'series' => $series];
     }
 
-    private function mapearFiltroParaColuna($filtro)
+    public function exportCsv(Request $request)
     {
-        return isset($this->filtrosDisponiveis[$filtro]) ? $this->filtrosDisponiveis[$filtro] : $filtro;
-    }
+        $query = $this->filtrados($request);
 
-    public function getCrossReport(Request $request)
-    {
-        try {
-            $mes = $request->input('mes');
-            $ano = $request->input('ano');
-            $filtro1 = $request->input('filtro1');
-            $filtro2 = $request->input('filtro2');
-            $filtro1Coluna = $this->mapearFiltroParaColuna($filtro1);
-            $filtro2Coluna = $this->mapearFiltroParaColuna($filtro2);
-            $filtrosPermitidos = array_values($this->filtrosDisponiveis);
+        return response()->streamDownload(function () use ($query) {
+            $saida = fopen('php://output', 'w');
+            fwrite($saida, "\xEF\xBB\xBF"); // BOM: o Excel reconhece os acentos
+            fputcsv($saida, ['Número', 'Criado em', 'Status', 'Tipo de requerimento', 'Aluno', 'Matrícula', 'Curso', 'Turno', 'Campus', 'Situação', 'Responsável', 'Resolvido em'], ';');
 
-            if (!in_array($filtro1Coluna, $filtrosPermitidos) || !in_array($filtro2Coluna, $filtrosPermitidos)) {
-                return response()->json(['error' => 'Filtros inválidos'], 400);
+            // Em blocos, do mais novo para o mais antigo (pela ordem de criação).
+            foreach ($query->lazyByIdDesc(2000) as $r) {
+                // Texto digitado por aluno não pode virar fórmula ao abrir a planilha.
+                fputcsv($saida, array_map(fn ($v) => preg_match('/^[=+\-@\t\r]/', (string) $v) ? "'$v" : $v, [
+                    $r->id, $r->created_at?->format('d/m/Y H:i'), ucfirst(str_replace('_', ' ', $r->status)), $r->tipoRequisicao,
+                    $r->nomeCompleto, $r->matricula, $r->curso, $r->turno, $r->campus, $r->situacao, $r->finalizado_por,
+                    $r->resolved_at ? Carbon::parse($r->resolved_at)->format('d/m/Y H:i') : '',
+                ]), ';');
             }
-
-            if ($filtro1Coluna === $filtro2Coluna) {
-                return response()->json(['error' => 'Os filtros não podem ser iguais'], 400);
-            }
-
-            if ($filtro1Coluna === 'tempoResolucao' || $filtro2Coluna === 'tempoResolucao') {
-                return $this->getCrossReportWithTimeResolution($request, $filtro1Coluna, $filtro2Coluna, $mes, $ano);
-            }
-
-            $campo1 = isset($this->mapeamentoCampos[$filtro1Coluna]) ? $this->mapeamentoCampos[$filtro1Coluna] : $filtro1Coluna;
-            $campo2 = isset($this->mapeamentoCampos[$filtro2Coluna]) ? $this->mapeamentoCampos[$filtro2Coluna] : $filtro2Coluna;
-
-            $query = ApplicationRequest::query();
-
-            if ($mes === 'all') {
-                $startDate = Carbon::createFromDate($ano, 1, 1)->startOfYear();
-                $endDate = Carbon::createFromDate($ano, 12, 31)->endOfYear();
-            } else {
-                $startDate = Carbon::createFromDate($ano, $mes, 1)->startOfMonth();
-                $endDate = Carbon::createFromDate($ano, $mes, 1)->endOfMonth();
-            }
-
-            $query->whereBetween('created_at', [$startDate, $endDate])
-                  ->whereNotNull($filtro1Coluna)
-                  ->whereNotNull($filtro2Coluna)
-                  ->where($filtro1Coluna, '!=', '')
-                  ->where($filtro2Coluna, '!=', '');
-
-            if ($filtro1Coluna === 'finalizado_por' || $filtro2Coluna === 'finalizado_por') {
-                $query->where('finalizado_por', '!=', 'null')
-                      ->where('finalizado_por', '!=', 'N/A')
-                      ->where('finalizado_por', '!=', 'Não Atribuído');
-            }
-
-            $resultados = $query->select(
-                    $filtro1Coluna . ' as ' . $campo1,
-                    $filtro2Coluna . ' as ' . $campo2,
-                    DB::raw('count(*) as total')
-                )
-                ->groupBy($filtro1Coluna, $filtro2Coluna)
-                ->orderBy($filtro1Coluna)
-                ->orderBy($filtro2Coluna)
-                ->get();
-
-            if ($resultados->isEmpty()) {
-                return response()->json([
-                    'rotulos' => [],
-                    'categorias' => [],
-                    'dados' => [],
-                    'titulo' => 'Relatório Cruzado: ' . ucfirst($campo1) . ' x ' . ucfirst($campo2)
-                ]);
-            }
-
-            $dadosCruzados = [
-                'rotulos' => $resultados->pluck($campo2)->unique()->values(),
-                'categorias' => $resultados->pluck($campo1)->unique()->values(),
-                'dados' => [],
-                'titulo' => 'Relatório Cruzado: ' . ucfirst($campo1) . ' x ' . ucfirst($campo2)
-            ];
-
-            foreach ($dadosCruzados['categorias'] as $categoria) {
-                $linha = [];
-                foreach ($dadosCruzados['rotulos'] as $rotulo) {
-                    $valor = $resultados->first(function ($item) use ($categoria, $rotulo, $campo1, $campo2) {
-                        return $item->$campo1 === $categoria && $item->$campo2 === $rotulo;
-                    });
-                    $linha[] = $valor ? $valor->total : 0;
-                }
-                $dadosCruzados['dados'][] = $linha;
-            }
-
-            return response()->json($dadosCruzados);
-        } catch (\Exception $e) {
-            return response()->json(['error' => 'Erro ao gerar relatório cruzado: ' . $e->getMessage()], 500);
-        }
-    }
-
-    private function getCrossReportWithTimeResolution(Request $request, $filtro1, $filtro2, $mes, $ano)
-    {
-        try {
-            $tempoFiltro = ($filtro1 === 'tempoResolucao') ? 'tempoResolucao' : 'tempoResolucao';
-            $outroFiltro = ($filtro1 === 'tempoResolucao') ? $filtro2 : $filtro1;
-            $outroNome = isset($this->mapeamentoCampos[$outroFiltro]) ? $this->mapeamentoCampos[$outroFiltro] : $outroFiltro;
-
-            $query = ApplicationRequest::query();
-
-            if ($mes === 'all') {
-                $startDate = Carbon::createFromDate($ano, 1, 1)->startOfYear();
-                $endDate = Carbon::createFromDate($ano, 12, 31)->endOfYear();
-            } else {
-                $startDate = Carbon::createFromDate($ano, $mes, 1)->startOfMonth();
-                $endDate = Carbon::createFromDate($ano, $mes, 1)->endOfMonth();
-            }
-
-            $query->whereBetween('created_at', [$startDate, $endDate])
-                  ->whereNotNull('resolved_at')
-                  ->whereNotNull($outroFiltro)
-                  ->where($outroFiltro, '!=', '');
-
-            if ($outroFiltro === 'finalizado_por') {
-                $query->where('finalizado_por', '!=', 'null')
-                      ->where('finalizado_por', '!=', 'N/A')
-                      ->where('finalizado_por', '!=', 'Não Atribuído');
-            }
-
-            $resultados = $query->select(
-                    $outroFiltro . ' as categoria',
-                    DB::raw('CASE 
-                        WHEN TIMESTAMPDIFF(HOUR, created_at, resolved_at) < 24 THEN "Menos de 1 dia"
-                        WHEN TIMESTAMPDIFF(HOUR, created_at, resolved_at) < 48 THEN "1 dia" 
-                        WHEN TIMESTAMPDIFF(HOUR, created_at, resolved_at) < 72 THEN "2 dias"
-                        WHEN TIMESTAMPDIFF(HOUR, created_at, resolved_at) < 168 THEN "3-7 dias"
-                        ELSE "Mais de 7 dias"
-                    END as tempo'),
-                    DB::raw('count(*) as total')
-                )
-                ->groupBy('categoria', 'tempo')
-                ->orderBy('categoria')
-                ->get();
-
-            if ($resultados->isEmpty()) {
-                return response()->json([
-                    'rotulos' => [],
-                    'categorias' => [],
-                    'dados' => [],
-                    'titulo' => 'Relatório Cruzado: ' . ucfirst($outroNome) . ' x Tempo de Resolução'
-                ]);
-            }
-
-            $temposOrdenados = [
-                "Menos de 1 dia",
-                "1 dia",
-                "2 dias",
-                "3-7 dias",
-                "Mais de 7 dias"
-            ];
-
-            $dadosCruzados = [
-                'rotulos' => $temposOrdenados,
-                'categorias' => $resultados->pluck('categoria')->unique()->values(),
-                'dados' => [],
-                'titulo' => 'Relatório Cruzado: ' . ucfirst($outroNome) . ' x Tempo de Resolução'
-            ];
-
-            foreach ($dadosCruzados['categorias'] as $categoria) {
-                $linha = [];
-                foreach ($temposOrdenados as $tempo) {
-                    $valor = $resultados->first(function ($item) use ($categoria, $tempo) {
-                        return $item->categoria === $categoria && $item->tempo === $tempo;
-                    });
-                    $linha[] = $valor ? $valor->total : 0;
-                }
-                $dadosCruzados['dados'][] = $linha;
-            }
-
-            return response()->json($dadosCruzados);
-        } catch (\Exception $e) {
-            return response()->json(['error' => 'Erro ao gerar relatório cruzado com tempo: ' . $e->getMessage()], 500);
-        }
-    }
-    public function generatePdf(Request $request)
-    {
-        $mes = $request->input('mes');
-        $ano = $request->input('ano');
-        $filtro = $request->input('filtro');
-        $filtroExtra = $request->input('filtroExtra');
-        $valorFiltroExtra = $request->input('valorFiltroExtra');
-        
-        $query = ApplicationRequest::query();
-        
-        if ($mes === 'all') {
-            $startDate = Carbon::createFromDate($ano, 1, 1)->startOfYear();
-            $endDate = Carbon::createFromDate($ano, 12, 31)->endOfYear();
-            $periodoTexto = "Ano de $ano";
-        } else {
-            $startDate = Carbon::createFromDate($ano, $mes, 1)->startOfMonth();
-            $endDate = Carbon::createFromDate($ano, $mes, 1)->endOfMonth();
-            $periodoTexto = "Mês " . $startDate->format('m/Y');
-        }
-        
-        $query->whereBetween('created_at', [$startDate, $endDate]);
-        
-        if ($filtroExtra && $valorFiltroExtra) {
-            $query = $this->aplicarFiltroSecundario($query, $filtroExtra, $valorFiltroExtra);
-            $filtroExtraTexto = $this->getFilterName($filtroExtra) . ": " . $valorFiltroExtra;
-        } else {
-            $filtroExtraTexto = "";
-        }
-        
-        if ($filtro === 'tempoResolucao') {
-            $data = $query->whereNotNull('resolved_at')
-                ->select(
-                    DB::raw('CASE 
-                        WHEN TIMESTAMPDIFF(HOUR, created_at, resolved_at) < 24 THEN "Menos de 1 dia"
-                        WHEN TIMESTAMPDIFF(HOUR, created_at, resolved_at) < 48 THEN "1 dia" 
-                        WHEN TIMESTAMPDIFF(HOUR, created_at, resolved_at) < 72 THEN "2 dias"
-                        WHEN TIMESTAMPDIFF(HOUR, created_at, resolved_at) < 168 THEN "3-7 dias"
-                        ELSE "Mais de 7 dias"
-                    END as label'),
-                    DB::raw('count(*) as total')
-                )
-                ->groupBy('label')
-                ->orderBy(DB::raw('CASE 
-                    WHEN label = "Menos de 1 dia" THEN 1
-                    WHEN label = "1 dia" THEN 2
-                    WHEN label = "2 dias" THEN 3
-                    WHEN label = "3-7 dias" THEN 4
-                    ELSE 5
-                END'))
-                ->get();
-            
-            $tituloRelatorio = "Relatório de Tempo de Resolução";
-        } else {
-            $filtroColuna = $this->mapearFiltroParaColuna($filtro);
-            
-            $data = $query->select($filtroColuna . ' as label', DB::raw('count(*) as total'))
-                ->whereNotNull($filtroColuna)
-                ->where($filtroColuna, '!=', '')
-                ->when($filtroColuna === 'finalizado_por', function($q) {
-                    return $q->where('finalizado_por', '!=', 'null')
-                            ->where('finalizado_por', '!=', 'N/A')
-                            ->where('finalizado_por', '!=', 'Não Atribuído');
-                })
-                ->groupBy($filtroColuna)
-                ->orderByDesc('total')
-                ->get();
-            
-            $tituloRelatorio = "Relatório por " . $this->getFilterName($filtro);
-        }
-        
-        $totalRequerimentos = $data->sum('total');
-        
-        $pdf = PDF::loadView('cradt-report.pdf', [
-            'titulo' => $tituloRelatorio,
-            'periodo' => $periodoTexto,
-            'filtroExtra' => $filtroExtraTexto,
-            'data' => $data,
-            'totalRequerimentos' => $totalRequerimentos,
-            'dataGeracao' => now()->format('d/m/Y H:i')
-        ]);
-        
-        $pdf->setPaper('a4', 'portrait');
-        
-        return $pdf->download('relatorio-sre-' . now()->format('dmY-His') . '.pdf');
+            fclose($saida);
+        }, 'requerimentos-' . now()->format('dmY-His') . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     public function generateUserPdf(Request $request)
@@ -702,19 +406,5 @@ class CradtReportController extends Controller
         $pdf->setPaper('a4', 'portrait');
         
         return $pdf->download('meu-relatorio-' . now()->format('dmY-His') . '.pdf');
-    }
-
-    private function getFilterName($filtro)
-    {
-        $nomes = [
-            'tipo' => 'Tipo de Requisição',
-            'status' => 'Status',
-            'turno' => 'Turno',
-            'curso' => 'Curso',
-            'responsavel' => 'Responsável',
-            'tempoResolucao' => 'Tempo de Resolução'
-        ];
-        
-        return $nomes[$filtro] ?? ucfirst($filtro);
     }
 }

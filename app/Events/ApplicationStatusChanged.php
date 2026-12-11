@@ -40,7 +40,7 @@ class ApplicationStatusChanged implements ShouldBroadcastNow
         
         $channels[] = new PrivateChannel('admin.requerimentos');
 
-        $aluno = \App\Models\User::where('cpf', $this->request->cpf)
+        $aluno = \App\Models\User::whereIn('cpf', \App\Models\User::formasDoCpf($this->request->cpf))
             ->orWhere('email', $this->request->email)
             ->first();
 

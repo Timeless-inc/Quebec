@@ -5,7 +5,6 @@ use App\Http\Controllers\ApplicationController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\CradtController;
 use App\Http\Controllers\CradtReportController;
-use App\Http\Controllers\JustificativaAlunoController;
 use App\Http\Controllers\JustificativaController;
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\PDFController;
@@ -34,6 +33,11 @@ use Illuminate\Http\Request;
 Route::get('/', function () {
     return view('welcome');
 });
+
+Route::get('/verificar/{key}', [PDFController::class, 'verificar'])
+    ->whereUuid('key')
+    ->middleware('throttle:30,1')
+    ->name('requerimento.verificar');
 
 Route::get('/dashboard', function (Request $request) {
     // Keep flashed notifications during redirect
@@ -84,6 +88,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile/check-duplicate', function (Request $request) {
         $field  = $request->input('field');
         $value  = $request->input('value');
+        if ($field === 'cpf') {
+            $value = preg_replace('/\D/', '', (string) $value);
+        }
         $userId = Auth::id();
 
         if (!in_array($field, ['cpf', 'rg', 'matricula'])) {
@@ -118,6 +125,7 @@ Route::middleware(['auth', 'verified', 'role:Aluno,Cradt,Diretor Geral'])->group
 Route::middleware(['auth', 'verified', 'role:Aluno'])->group(function () {
     Route::get('/aluno/dashboard', [DashboardController::class, 'index'])->name('aluno.dashboard');
     Route::get('/aluno/novo-requerimento', [ApplicationController::class, 'create'])->name('application');
+    Route::get('/aluno/eventos', [DashboardController::class, 'events'])->name('aluno.events');
     Route::get('/application/{id}/edit', [ApplicationController::class, 'edit'])->name('application.edit');
     Route::put('/application/{id}', [ApplicationController::class, 'update'])->name('application.update');
     Route::delete('/requerimentos/{id}', [ApplicationController::class, 'destroy'])->name('application.destroy');
@@ -135,13 +143,13 @@ Route::middleware(['auth', 'verified', 'role:Cradt,Diretor Geral'])->group(funct
 //  Rotas específicas para CRADT
 // ─────────────────────────────────────────────
 Route::middleware(['auth', 'verified', 'role:Cradt'])->group(function () {
-    Route::get('/cradt/dashboard', [CradtController::class, 'index'])->name('cradt');
+    Route::get('/cradt/dashboard', [CradtController::class, 'dashboard'])->name('cradt');
     Route::get('/cradt', [CradtController::class, 'index'])->name('cradt.index');
+    Route::get('/cradt/events', [CradtController::class, 'events'])->name('cradt.events');
 
     Route::get('/cradt/report/chart-data', [CradtReportController::class, 'getChartData'])->name('cradt.chart-data');
     Route::get('/cradt/report', [CradtReportController::class, 'index'])->name('cradt-report');
-    Route::get('/getFilteredData', [CradtReportController::class, 'getFilteredData']);
-    Route::get('/getCrossReport', [CradtReportController::class, 'getCrossReport'])->name('reports.getCrossReport');
+    Route::get('/cradt/report/export', [CradtReportController::class, 'exportCsv'])->name('cradt-report.export');
     Route::get('/cradt/reports/user-pdf', [CradtReportController::class, 'generateUserPdf'])->name('cradt-report.user-pdf');
 
     Route::get('/users', [UserManagementController::class, 'index'])->name('users.index');
@@ -186,7 +194,6 @@ Route::middleware(['auth', 'role:Diretor Geral'])->prefix('diretor-geral')->grou
     Route::get('/reports', [DiretorGeralController::class, 'reports'])->name('diretor-geral.reports');
     Route::get('/reports/processed', [DiretorGeralController::class, 'generateProcessedReport'])->name('diretor-geral.reports.processed');
     Route::get('/reports/period', [DiretorGeralController::class, 'generatePeriodReport'])->name('diretor-geral.reports.period');
-    Route::get('/reports/statistics', [DiretorGeralController::class, 'getStatistics'])->name('diretor-geral.reports.statistics');
     Route::post('/process/{forwarding}', [DiretorGeralController::class, 'processRequest'])->name('diretor-geral.process');
     Route::post('/return/{forwarding}', [DiretorGeralController::class, 'returnRequest'])->name('diretor-geral.return');
 
@@ -208,7 +215,6 @@ Route::middleware(['auth', 'role:Diretor Geral'])
         Route::get('/reports', [DiretorGeralController::class, 'dynamicReports'])->name('reports');
         Route::get('/reports/processed', [DiretorGeralController::class, 'generateProcessedReport'])->name('reports.processed');
         Route::get('/reports/period', [DiretorGeralController::class, 'generatePeriodReport'])->name('reports.period');
-        Route::get('/reports/statistics', [DiretorGeralController::class, 'getStatistics'])->name('reports.statistics');
         Route::post('/process/{forwarding}', [DiretorGeralController::class, 'processRequest'])->name('process');
         Route::post('/return/{forwarding}', [DiretorGeralController::class, 'returnRequest'])->name('return');
     });
@@ -256,9 +262,6 @@ Route::middleware(['auth'])->prefix('profile-requests')->name('profile-requests.
     Route::post('/group/{groupId}/approve', [ProfileChangeRequestController::class, 'approveGroup'])->name('approve-group');
     Route::post('/group/{groupId}/reject', [ProfileChangeRequestController::class, 'rejectGroup'])->name('reject-group');
 });
-
-// Rota compartilhada para visualização de justificativa de aluno
-Route::get('/justificativa-aluno/{cpf}', [JustificativaAlunoController::class, 'show'])->name('justificativa-aluno.show');
 
 // Preview local de templates de e-mail para ajustes visuais.
 if (app()->environment('local')) {

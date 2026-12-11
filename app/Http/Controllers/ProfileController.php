@@ -96,6 +96,17 @@ class ProfileController extends Controller
 
         $fields = $request->input('fields');
         $user = Auth::user();
+
+        // Remover a segunda matrícula é um pedido com valor novo vazio.
+        $removerSegunda = !empty($fields['second_matricula']['remove']);
+        if ($removerSegunda) {
+            $fields['second_matricula']['value'] = '';
+        }
+
+        // O CPF é guardado só com números, como no cadastro.
+        if (isset($fields['cpf']['value'])) {
+            $fields['cpf']['value'] = preg_replace('/\D/', '', $fields['cpf']['value']);
+        }
         
         $fieldLabels = [
             'name' => 'Nome',
@@ -112,10 +123,14 @@ class ProfileController extends Controller
             
             $label = $fieldLabels[$fieldName] ?? $fieldName;
             
-            if (!isset($fieldData['value']) || !$fieldData['value']) {
+            if (empty($fieldData['value']) && !($fieldName === 'second_matricula' && $removerSegunda)) {
                 return back()->withErrors(["O valor para o campo <b>'{$label}'</b> é obrigatório."])->withInput();
             }
             
+            if ($fieldName === 'cpf' && strlen($fieldData['value']) !== 11) {
+                return back()->withErrors(["O <b>'CPF'</b> deve ter 11 números."])->withInput();
+            }
+
             if (in_array($fieldName, ['cpf', 'rg', 'matricula'])) {
                 $existingUser = User::where($fieldName, $fieldData['value'])
                     ->where('id', '!=', $user->id)

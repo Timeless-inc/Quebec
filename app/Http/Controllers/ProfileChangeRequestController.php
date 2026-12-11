@@ -170,6 +170,10 @@ class ProfileChangeRequestController extends Controller
 
     public function approveGroup($groupId)
     {
+        if (Auth::user()->role !== 'Cradt') {
+            abort(403, 'Acesso não autorizado.');
+        }
+
         $requests = ProfileChangeRequest::where('request_group_id', $groupId)
             ->whereIn('status', ['pending', 'needs_review'])
             ->get();
@@ -200,6 +204,10 @@ class ProfileChangeRequestController extends Controller
 
     public function rejectGroup($groupId)
     {
+        if (Auth::user()->role !== 'Cradt') {
+            abort(403, 'Acesso não autorizado.');
+        }
+
         $requests = ProfileChangeRequest::where('request_group_id', $groupId)
             ->whereIn('status', ['pending', 'needs_review'])
             ->get();

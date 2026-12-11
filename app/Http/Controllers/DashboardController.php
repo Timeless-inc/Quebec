@@ -17,14 +17,13 @@ class DashboardController extends Controller
         
         $status = $request->input('status', 'todos');
         
-        $query = ApplicationRequest::query();
+        $query = ApplicationRequest::doAluno($user);
         
-        if ($user->cpf) {
-            $query->where('cpf', $user->cpf);
-        } elseif ($user->email) {
-            $query->where('email', $user->email);
-        }
-        
+        // Contagens dos filtros (do próprio aluno). "Em aberto" inclui encaminhado e devolvido, que o aluno vê como "Em andamento".
+        $statusCounts = (clone $query)->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+        $statusCounts['todos'] = $statusCounts->sum();
+        $statusCounts['em_aberto'] = collect(['em_andamento', 'pendente', 'encaminhado', 'devolvido'])->sum(fn ($s) => $statusCounts[$s] ?? 0);
+
         if ($status && $status !== 'todos') {
             if ($status === 'em_aberto') {
                 $query->whereIn('status', ['em_andamento', 'pendente', 'encaminhado', 'devolvido']);
@@ -36,7 +35,7 @@ class DashboardController extends Controller
         $requerimentos = $query->latest()->paginate(10);
         $requerimentos->appends(['status' => $status]);
         
-        $events = Event::orderBy('start_date')->get();
+        $events = $this->eventosDoAluno();
         
         if ($user->role === 'Cradt') {
             $profileRequests = ProfileChangeRequest::with('user')
@@ -47,6 +46,7 @@ class DashboardController extends Controller
                 'requerimentos' => $requerimentos,
                 'events' => $events,
                 'currentStatus' => $status,
+                'statusCounts' => $statusCounts,
                 'profileRequests' => $profileRequests
             ]);
         } else {
@@ -58,8 +58,23 @@ class DashboardController extends Controller
                 'requerimentos' => $requerimentos,
                 'events' => $events,
                 'currentStatus' => $status,
+                'statusCounts' => $statusCounts,
                 'profileRequests' => $profileRequests
             ]);
         }
+    }
+
+    public function events()
+    {
+        return view('dashboard.events', [
+            'events' => $this->eventosDoAluno(),
+            'tipos' => app(ApplicationController::class)->getTiposRequisicao(),
+        ]);
+    }
+
+    /** Eventos vigentes: os gerais e os de exceção do próprio usuário (a CRADT vê todos). */
+    private function eventosDoAluno()
+    {
+        return Event::activeForUser(Auth::id(), Auth::user()->role === 'Cradt')->orderBy('end_date')->get();
     }
 }

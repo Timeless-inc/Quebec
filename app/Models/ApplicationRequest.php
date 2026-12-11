@@ -10,6 +10,13 @@ class ApplicationRequest extends Model
 {
     use HasFactory;
 
+    public const STATUS_TEXTOS = [
+        'pendente' => 'Pendente',
+        'em_andamento' => 'Em Análise',
+        'finalizado' => 'Aprovado',
+        'indeferido' => 'Indeferido',
+    ];
+
     protected $table = 'requerimentos';
 
     protected $fillable = [
@@ -71,4 +78,22 @@ class ApplicationRequest extends Model
     return $this->hasOne(RequestForwarding::class, 'requerimento_id')
         ->latest();  
 }
+
+    // Já decidido (deferido ou indeferido): o aluno não altera nem exclui.
+    public function encerrado(): bool
+    {
+        return in_array($this->status, ['finalizado', 'indeferido']);
+    }
+
+    // Requerimentos do próprio aluno: pelo CPF e, sem CPF no cadastro, pelo e-mail.
+    public function scopeDoAluno($query, User $user)
+    {
+        return $user->cpf ? $query->whereIn('cpf', User::formasDoCpf($user->cpf)) : $query->where('email', $user->email);
+    }
+
+    // Aluno vê só os próprios; CRADT, Diretor Geral e cargos de análise veem todos.
+    public function scopeVisivelPara($query, User $user)
+    {
+        return $user->role === 'Aluno' ? $query->doAluno($user) : $query;
+    }
 }

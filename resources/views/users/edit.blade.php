@@ -1,140 +1,87 @@
 @php
     $isDiretorGeral = auth()->user()->isDiretorGeral();
-    $layoutComponent = $isDiretorGeral ? 'app-diretor-geral-layout' : 'app-cradt';
     $indexRoute = $isDiretorGeral ? route('diretor-geral.users.index') : route('users.index');
     $updateRoute = $isDiretorGeral ? route('diretor-geral.users.update', $user->id) : route('users.update', $user->id);
+    $rotuloCampo = 'mb-1.5 block text-sm font-semibold text-floresta';
+    $campos = [
+        ['name', 'Nome', 'text'],
+        ['username', 'Nome de usuário', 'text'],
+        ['email', 'E-mail', 'email'],
+        ['cpf', 'CPF', 'text'],
+        ['matricula', 'Matrícula principal', 'text'],
+    ];
 @endphp
 
-<x-dynamic-component :component="$layoutComponent">
-    <x-slot name="header">
-        <div class="flex justify-between items-center">
-            <h2 class="font-semibold text-xl text-gray-800 leading-tight">
-                {{ __('Editar Usuário') }}
-            </h2>
-            <a href="{{ $indexRoute }}" class="bg-gray-500 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded">
-                Voltar
-            </a>
-        </div>
-    </x-slot>
+<x-app-layout>
+    <div class="sre-container space-y-6 py-6 pb-10">
+        <x-page-title icon="fa-user-edit" title="Editar usuário" :subtitle="$user->name">
+                <x-slot name="actions">
+                    <a href="{{ $indexRoute }}" class="btn-sre-outline"><i class="fas fa-arrow-left text-musgo" aria-hidden="true"></i>Voltar para usuários</a>
+                </x-slot>
+            </x-page-title>
 
-    <div class="py-12">
-        <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
-                <form action="{{ $updateRoute }}" method="POST">
-                    @csrf
-                    @method('PUT')
-                    
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <!-- Nome -->
-                        <div>
-                            <label for="name" class="block text-sm font-medium text-gray-700">Nome</label>
-                            <input type="text" name="name" id="name" value="{{ old('name', $user->name) }}" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50">
-                            @error('name')
-                                <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
-                            @enderror
-                        </div>
-                        
-                        <!-- Username -->
-                        <div>
-                            <label for="username" class="block text-sm font-medium text-gray-700">Nome de Usuário</label>
-                            <input type="text" name="username" id="username" value="{{ old('username', $user->username) }}" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50">
-                            @error('username')
-                                <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
-                            @enderror
-                        </div>
-                        
-                        <!-- Email -->
-                        <div>
-                            <label for="email" class="block text-sm font-medium text-gray-700">Email</label>
-                            <input type="email" name="email" id="email" value="{{ old('email', $user->email) }}" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50">
-                            @error('email')
-                                <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
-                            @enderror
-                        </div>
-                        
-                        <!-- CPF -->
-                        <div>
-                            <label for="cpf" class="block text-sm font-medium text-gray-700">CPF</label>
-                            <input type="text" name="cpf" id="cpf" value="{{ old('cpf', $user->cpf) }}" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50">
-                            @error('cpf')
-                                <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
-                            @enderror
-                        </div>
-                        
-                        <!-- Matrícula Principal -->
-                        <div>
-                            <label for="matricula" class="block text-sm font-medium text-gray-700">Matrícula Principal</label>
-                            <input type="text" name="matricula" id="matricula" value="{{ old('matricula', $user->matricula) }}" required 
-                                   class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50">
-                            @error('matricula')
-                                <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
-                            @enderror
-                        </div>
+        <form action="{{ $updateRoute }}" method="POST" class="sre-card !p-5 sm:!p-6">
+            @csrf
+            @method('PUT')
 
-                        <!-- Segunda Matrícula -->
-                        <div>
-                            <label for="second_matricula" class="block text-sm font-medium text-gray-700">
-                                Segunda Matrícula 
-                                <span class="text-xs text-gray-500">(opcional)</span>
-                            </label>
-                            <div class="flex mt-1">
-                                <input type="text" name="second_matricula" id="second_matricula" 
-                                       value="{{ old('second_matricula', $user->second_matricula) }}"
-                                       class="block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50">
-                                
-                                @if($user->second_matricula)
-                                    <button type="button" id="clear_second_matricula" 
-                                            class="ml-2 inline-flex items-center px-3 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500">
-                                        Remover
-                                    </button>
-                                @endif
-                            </div>
-                            @error('second_matricula')
-                                <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
-                            @enderror
-                        </div>
-                        
-                        <!-- RG -->
-                        <div>
-                            <label for="rg" class="block text-sm font-medium text-gray-700">RG</label>
-                            <input type="text" name="rg" id="rg" value="{{ old('rg', $user->rg) }}" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50">
-                            @error('rg')
-                                <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
-                            @enderror
-                        </div>
-                        
-                        <!-- Cargo -->
-                        <div>
-                            <label for="role" class="block text-sm font-medium text-gray-700">Cargo</label>
-
-                            <select name="role" id="role" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50">
-                                <option value="Aluno" {{ (old('role', $user->role) == 'Aluno') ? 'selected' : '' }}>Aluno</option>
-                                <option value="Cradt" {{ (old('role', $user->role) == 'Cradt') ? 'selected' : '' }}>CRADT</option>
-                                <option value="Diretor Geral" {{ (old('role', $user->role) == 'Diretor Geral') ? 'selected' : '' }}>Diretor Geral</option>
-                                @foreach($roles as $customRole)
-                                    <option value="{{ $customRole->label }}" {{ (old('role', $user->role) == $customRole->label) ? 'selected' : '' }}>{{ $customRole->label }}</option>
-                                @endforeach
-                            </select>
-
-                            @error('role')
-                                <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
-                            @enderror
-                        </div>
+            <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+                @foreach($campos as [$campo, $rotulo, $tipo])
+                    <div>
+                        <label for="{{ $campo }}" class="{{ $rotuloCampo }}">{{ $rotulo }}</label>
+                        <input type="{{ $tipo }}" name="{{ $campo }}" id="{{ $campo }}" value="{{ old($campo, $user->$campo) }}" required class="auth-input"
+                            @error($campo) aria-invalid="true" aria-describedby="{{ $campo }}-erro" @enderror>
+                        @error($campo)
+                            <p id="{{ $campo }}-erro" class="mb-0 mt-1.5 text-sm font-medium text-red-800">{{ $message }}</p>
+                        @enderror
                     </div>
-                    <!-- Botões de ação -->
-                    <div class="mt-6 flex justify-end">
-                        <a href="{{ $indexRoute }}" class="bg-gray-500 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded mr-2">
-                            Cancelar
-                        </a>
-                        <button type="submit" class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded">
-                            Salvar Alterações
-                        </button>
+                @endforeach
+
+                <div>
+                    <label for="second_matricula" class="{{ $rotuloCampo }}">Segunda matrícula <span class="font-normal text-musgo">(opcional)</span></label>
+                    <div class="flex !gap-2">
+                        <input type="text" name="second_matricula" id="second_matricula" value="{{ old('second_matricula', $user->second_matricula) }}" class="auth-input"
+                            @error('second_matricula') aria-invalid="true" aria-describedby="second_matricula-erro" @enderror>
+                        @if($user->second_matricula)
+                            <button type="button" id="clear_second_matricula" class="btn-sre-danger shrink-0 !h-12">Remover</button>
+                        @endif
                     </div>
-                </form>
+                    @error('second_matricula')
+                        <p id="second_matricula-erro" class="mb-0 mt-1.5 text-sm font-medium text-red-800">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label for="rg" class="{{ $rotuloCampo }}">RG</label>
+                    <input type="text" name="rg" id="rg" value="{{ old('rg', $user->rg) }}" required class="auth-input"
+                        @error('rg') aria-invalid="true" aria-describedby="rg-erro" @enderror>
+                    @error('rg')
+                        <p id="rg-erro" class="mb-0 mt-1.5 text-sm font-medium text-red-800">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label for="role" class="{{ $rotuloCampo }}">Cargo</label>
+                    <select name="role" id="role" required class="auth-input" @error('role') aria-invalid="true" aria-describedby="role-erro" @enderror>
+                        <option value="Aluno" @selected(old('role', $user->role) == 'Aluno')>Aluno</option>
+                        <option value="Cradt" @selected(old('role', $user->role) == 'Cradt')>CRADT</option>
+                        <option value="Diretor Geral" @selected(old('role', $user->role) == 'Diretor Geral')>Diretor Geral</option>
+                        @foreach($roles as $customRole)
+                            <option value="{{ $customRole->label }}" @selected(old('role', $user->role) == $customRole->label)>{{ $customRole->label }}</option>
+                        @endforeach
+                    </select>
+                    @error('role')
+                        <p id="role-erro" class="mb-0 mt-1.5 text-sm font-medium text-red-800">{{ $message }}</p>
+                    @enderror
+                </div>
             </div>
-        </div>
+
+            <div class="mt-8 flex flex-col-reverse justify-end gap-2 border-t border-musgo/10 !pt-5 sm:flex-row">
+                <a href="{{ $indexRoute }}" class="btn-sre-outline">Cancelar</a>
+                <button type="submit" class="btn-sre-primary">Salvar alterações</button>
+            </div>
+        </form>
     </div>
-</x-dynamic-component>
+</x-app-layout>
 
 <script>
     document.addEventListener('DOMContentLoaded', function() {
