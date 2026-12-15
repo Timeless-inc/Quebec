@@ -161,7 +161,7 @@ class ProfileController extends Controller
 
             try {
                 $document = $request->file("fields.{$fieldName}.document");
-                $path = $document->store('profile-change-docs', 'public');
+                $path = $document->store('profile-change-docs', 'local');
                 
                 $changeRequest = ProfileChangeRequest::create([
                     'user_id' => $user->id,

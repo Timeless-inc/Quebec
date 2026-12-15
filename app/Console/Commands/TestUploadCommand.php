@@ -40,7 +40,7 @@ class TestUploadCommand extends Command
             $path = $processor->processAndStore($uploaded, 'test-uploads');
             $this->info('ProcessAndStore retornou: ' . $path);
 
-            if (Storage::disk('public')->exists($path)) {
+            if (Storage::disk('local')->exists($path)) {
                 $this->info('Arquivo gravado com sucesso em disk public: ' . $path);
                 return 0;
             }

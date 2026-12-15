@@ -78,9 +78,10 @@ return [
     |
     */
 
-    'locale' => env('APP_LOCALE', 'pt-BR'),
+    // Só há tradução em lang/pt-BR; vir do .env ("pt_BR" ou "en") fazia aparecer a chave crua, como "auth.failed".
+    'locale' => 'pt-BR',
 
-    'fallback_locale' => env('APP_FALLBACK_LOCALE', 'en'),
+    'fallback_locale' => 'en',
 
     'faker_locale' => env('APP_FAKER_LOCALE', 'en_US'),
 

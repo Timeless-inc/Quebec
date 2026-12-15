@@ -1,6 +1,6 @@
 {{--
     Formulário de requerimento, usado em "Novo requerimento" (index) e na correção (edit).
-    $requerimento nulo = novo. A validação é a do navegador (required/pattern); o servidor confere de novo.
+    $requerimento nulo = novo. A validação usa required/pattern e mostra o erro em cada campo; o servidor confere de novo.
 --}}
 @php
     $requerimento = $requerimento ?? null;
@@ -252,7 +252,7 @@
                 div.append(criar('input', {
                     type: 'file', id, name: `anexarArquivos[${c.chave}]`, required: !atual,
                     accept: '.pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp',
-                    className: 'block w-full cursor-pointer rounded-[10px] border border-musgo/30 bg-white text-sm text-musgo file:mr-3 file:h-11 file:cursor-pointer file:border-0 file:bg-menta file:px-4 file:text-sm file:font-semibold file:text-floresta focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-campus/25',
+                    className: 'block w-full cursor-pointer rounded-[10px] border border-musgo/30 bg-white text-sm text-musgo file:mr-3 file:h-11 file:cursor-pointer file:border-0 file:bg-menta file:px-4 file:text-sm file:font-semibold file:text-floresta focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-campus/25 aria-[invalid=true]:border-red-600',
                 }));
                 if (atual) {
                     const nota = criar('p', { className: 'mb-0 !mt-1.5 break-all text-sm text-musgo', textContent: 'Arquivo atual: ' });
@@ -292,6 +292,38 @@
         };
         celular.addEventListener('input', mascara);
         mascara();
+
+        // Mostra o que falta em cada campo, com a mensagem logo abaixo, em vez do balão do navegador.
+        form.noValidate = true;
+        const mensagemDe = (controle) => {
+            if (!controle.validity.valueMissing) return controle.title || controle.validationMessage;
+            if (controle.type === 'file') return 'Anexe o arquivo.';
+            return controle.matches('select, [role="combobox"]') ? 'Selecione uma opção.' : 'Preencha este campo.';
+        };
+        function marcar(controle) {
+            const id = controle.id + '-erro';
+            document.getElementById(id)?.remove();
+            controle.setAttribute('aria-invalid', !controle.validity.valid);
+            controle.removeAttribute('aria-describedby');
+            if (controle.validity.valid) return;
+            controle.setAttribute('aria-describedby', id);
+            controle.after(criar('p', { id, textContent: mensagemDe(controle), className: 'mb-0 !mt-1.5 text-sm font-medium text-red-700' }));
+        }
+        const revisar = (e) => {
+            // Na caixa de busca (select-busca.js) a escolha dispara no <select> escondido: o aviso é do campo visível.
+            const controle = e.target.closest('.sre-busca')?.querySelector('[role="combobox"]') ?? e.target;
+            if (document.getElementById(controle.id + '-erro')) marcar(controle);
+        };
+        form.addEventListener('input', revisar);
+        form.addEventListener('change', revisar);
+        form.addEventListener('submit', (e) => {
+            const controles = [...form.elements].filter((c) => c.willValidate);
+            controles.forEach(marcar);
+            const primeiro = controles.find((c) => !c.validity.valid);
+            if (!primeiro) return;
+            e.preventDefault();
+            primeiro.focus();
+        });
 
         // Evita envio duplicado. Espera os outros validadores (limite de arquivos) antes de travar o botão.
         form.addEventListener('submit', (e) => setTimeout(() => {

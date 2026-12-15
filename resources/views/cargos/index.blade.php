@@ -42,7 +42,7 @@
                     <table class="w-full min-w-[40rem] text-sm">
                         <thead>
                             <tr class="bg-menta/60 text-left text-floresta">
-                                @foreach(['Cargo', 'Encaminhamentos', 'Usuários', 'Ações'] as $coluna)
+                                @foreach(['Cargo', 'Permissões', 'Encaminhamentos', 'Usuários', 'Ações'] as $coluna)
                                     <th scope="col" class="!px-4 !py-3 font-bold">{{ $coluna }}</th>
                                 @endforeach
                             </tr>
@@ -54,6 +54,7 @@
                                         <p class="mb-0 font-bold text-tinta">{{ $role->label }}</p>
                                         <p class="mb-0 text-xs text-musgo">{{ $role->name }}</p>
                                     </td>
+                                    <td class="!px-4 py-3.5 text-tinta">{{ implode(', ', array_keys(array_filter(['Consultar' => $role->can_consult, 'Decidir' => $role->can_decide, 'Administrar' => $role->can_administer]))) ?: 'Nenhuma' }}</td>
                                     <td class="whitespace-nowrap !px-4 py-3.5">
                                         <span class="{{ $role->can_receive_forwardings ? 'tone-emerald' : 'tone-forest' }} inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[13px] font-semibold ring-1 ring-inset">
                                             <i class="fas {{ $role->can_receive_forwardings ? 'fa-check' : 'fa-times' }}" aria-hidden="true"></i>{{ $role->can_receive_forwardings ? 'Habilitado' : 'Desabilitado' }}

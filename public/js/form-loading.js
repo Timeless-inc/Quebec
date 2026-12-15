@@ -1,6 +1,6 @@
 document.addEventListener('DOMContentLoaded', function() {
     const forms = document.querySelectorAll(
-        '.approve-form, .pendent-form, .deny-form, ' +
+        '.approve-form, .pendent-form, .deny-form, .modal-content form, ' +
         '.event-form, .event-exception-form, .event-config-form, .event-edit-form'
     );
     const spinner = document.getElementById('global-loading-spinner');

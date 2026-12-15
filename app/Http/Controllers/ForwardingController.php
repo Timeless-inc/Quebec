@@ -55,6 +55,13 @@ class ForwardingController extends Controller
         ]);
 
         $requerimento = ApplicationRequest::findOrFail($requerimentoId);
+
+        // Envio repetido (duplo clique): o mesmo encaminhamento já está de pé.
+        $ultimo = $requerimento->forwarding;
+        if ($requerimento->status === 'encaminhado' && $ultimo?->status === 'encaminhado' && $ultimo->receiver_id == $request->receiver_id) {
+            return redirect()->back()->with('success', 'Requerimento encaminhado com sucesso.');
+        }
+
         $newForwarding = RequestForwarding::create([
             'requerimento_id' => $requerimento->id,
             'sender_id'       => Auth::user()->id,
@@ -67,7 +74,7 @@ class ForwardingController extends Controller
         $requerimento->save();
 
         $alunoUser = User::where('email', $requerimento->email)->first();
-        if ($alunoUser && $alunoUser->role === 'Aluno') {
+        if ($oldStatus !== 'encaminhado' && $alunoUser && $alunoUser->role === 'Aluno') {
             try {
                 
                 Notification::create([
@@ -143,6 +150,10 @@ class ForwardingController extends Controller
             return redirect()->back()->with('error', 'Você não tem permissão para encaminhar este requerimento.');
         }
 
+        if ($originalForwarding->status !== 'encaminhado') {
+            return redirect()->back()->with('error', 'Este encaminhamento já foi respondido.');
+        }
+
         $originalForwarding->status = 'reencaminhado';
         $originalForwarding->save();
 
@@ -159,7 +170,7 @@ class ForwardingController extends Controller
         $requerimento->save();
 
         $alunoUser = User::where('email', $requerimento->email)->first();
-        if ($alunoUser && $alunoUser->role === 'Aluno') {
+        if ($oldStatus !== 'encaminhado' && $alunoUser && $alunoUser->role === 'Aluno') {
             try {
                 
                 Notification::create([
@@ -205,6 +216,10 @@ class ForwardingController extends Controller
 
         if ($forwarding->receiver_id != Auth::id()) {
             return redirect()->back()->with('error', 'Você não tem permissão para processar este requerimento.');
+        }
+
+        if ($forwarding->status !== 'encaminhado') {
+            return redirect()->back()->with('error', 'Este encaminhamento já foi respondido.');
         }
 
         $forwarding->status = $request->action;
@@ -278,6 +293,11 @@ class ForwardingController extends Controller
     public function returnRequest(Request $request, $forwardingId)
     {
         $forwarding = RequestForwarding::findOrFail($forwardingId);
+        abort_unless($forwarding->receiver_id == Auth::id(), 403);
+
+        if ($forwarding->status !== 'encaminhado') {
+            return redirect()->back()->with('error', 'Este encaminhamento já foi respondido.');
+        }
 
         $forwarding->status           = 'devolvido';
         $forwarding->internal_message = $request->input('internal_message');

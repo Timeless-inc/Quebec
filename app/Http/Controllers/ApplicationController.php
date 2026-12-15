@@ -345,29 +345,28 @@ public function create()
     {
         $requerimento = ApplicationRequest::visivelPara(Auth::user())->findOrFail($id);
 
-        // Processar anexos para exibição
-        $anexos = [];
-        if ($requerimento->anexarArquivos) {
-            $attachmentPaths = json_decode($requerimento->anexarArquivos, true);
+        return view('application.show', compact('requerimento'));
+    }
 
-            if (is_array($attachmentPaths)) {
-                foreach ($attachmentPaths as $key => $path) {
-                    $anexos[] = [
-                        'path' => $path,
-                        'url' => Storage::url($path),
-                        'name' => basename($path)
-                    ];
+    public function anexo($id, string $arquivo)
+    {
+        $requerimento = ApplicationRequest::visivelPara(Auth::user())->findOrFail($id);
 
-                    Log::info('Anexo preparado para exibição', [
-                        'path' => $path,
-                        'url' => Storage::url($path),
-                        'exists' => Storage::disk('public')->exists($path)
-                    ]);
-                }
-            }
+        $campos = ['anexarArquivos'];
+        // O aluno só baixa os anexos da resposta depois de finalizado, como na tela.
+        if (Auth::user()->role !== 'Aluno' || $requerimento->status === 'finalizado') {
+            $campos[] = 'anexos_finalizacao';
         }
 
-        return view('application.show', compact('requerimento', 'anexos'));
+        $caminho = collect($campos)
+            ->flatMap(fn ($campo) => $requerimento->caminhosAnexos($campo))
+            ->first(fn ($caminho) => basename($caminho) === $arquivo);
+        abort_unless($caminho && Storage::disk('local')->exists($caminho), 404);
+
+        return Storage::disk('local')->response($caminho, null, [
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'no-store, private',
+        ]);
     }
 
     public function edit($id)
@@ -387,7 +386,7 @@ public function create()
                 foreach ($attachmentPaths as $key => $path) {
                     $anexosAtuais[$key] = [
                         'path' => $path,
-                        'url' => Storage::url($path),
+                        'url' => route('application.anexo', [$requerimento->id, basename($path)]),
                         'name' => basename($path)
                     ];
                 }
@@ -447,7 +446,7 @@ public function create()
             foreach ($request->file('anexarArquivos') as $key => $file) {
                 if ($file) {
                     if (isset($attachmentPaths[$key])) {
-                        Storage::disk('public')->delete($attachmentPaths[$key]);
+                        Storage::disk('local')->delete($attachmentPaths[$key]);
                     }
 
                     $path = $processor->processAndStore($file, 'requerimentos_arquivos');
@@ -500,7 +499,7 @@ public function create()
             $existingFiles = json_decode($requerimento->anexarArquivos, true);
             if (is_array($existingFiles)) {
                 foreach ($existingFiles as $filePath) {
-                    Storage::disk('public')->delete($filePath);
+                    Storage::disk('local')->delete($filePath);
                 }
             }
         }
@@ -514,6 +513,13 @@ public function create()
 
     public function updateStatus(Request $request, $id)
     {
+        // Decisão direta, sem encaminhamento, é da CRADT e do Diretor Geral. Os cargos decidem o que receberam.
+        abort_unless(Auth::user()->hasAdminAccess(), 403);
+        $request->validate([
+            'status' => 'required|in:em_andamento,pendente,finalizado,indeferido',
+            'anexos_finalizacao.*' => ['nullable', 'file', new ValidateUploadFile(['pdf' => config('validation.file_limits.pdf_process', 5120)])],
+        ]);
+
         $requerimento = ApplicationRequest::findOrFail($id);
         $oldStatus = $requerimento->status;
         $olderStatus = $requerimento->status;
@@ -523,10 +529,6 @@ public function create()
         if (in_array($request->status, ['indeferido', 'pendente'])) {
             $requerimento->finalizado_por = Auth::user()->name;
 
-            $requerimento->resolved_at = now();
-            $tempoResolucao = $requerimento->created_at->diffInHours($requerimento->resolved_at);
-            $requerimento->tempoResolucao = $tempoResolucao;
-
             if ($request->has('resposta') && !empty($request->resposta)) {
                 $requerimento->resposta = $request->resposta;
             }
@@ -534,10 +536,6 @@ public function create()
 
         if ($request->status === 'finalizado') {
             $requerimento->finalizado_por = Auth::user()->name;
-
-            $requerimento->resolved_at = now();
-            $tempoResolucao = $requerimento->created_at->diffInHours($requerimento->resolved_at);
-            $requerimento->tempoResolucao = $tempoResolucao;
 
             if ($request->has('resposta')) {
                 $requerimento->resposta = $request->resposta;
@@ -697,7 +695,7 @@ public function create()
 
     public function marcarComoVisto($id)
     {
-        $requerimento = ApplicationRequest::findOrFail($id);
+        $requerimento = ApplicationRequest::visivelPara(Auth::user())->findOrFail($id);
         $requerimento->visualizado = true;
         $requerimento->save();
 

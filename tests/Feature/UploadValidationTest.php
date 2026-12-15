@@ -16,7 +16,7 @@ class UploadValidationTest extends TestCase
     {
         parent::setUp();
         // Ensure storage is faked for tests
-        Storage::fake('public');
+        Storage::fake('local');
         // Disable CSRF for test requests to simulate form posts
         $this->withoutMiddleware(\App\Http\Middleware\VerifyCsrfToken::class);
     }
@@ -55,7 +55,7 @@ class UploadValidationTest extends TestCase
         $response->assertRedirect();
 
         // Check that some file exists under requerimentos_arquivos
-        $files = Storage::disk('public')->files('requerimentos_arquivos');
+        $files = Storage::disk('local')->files('requerimentos_arquivos');
         $this->assertNotEmpty($files, 'Nenhum arquivo processado foi gravado em requerimentos_arquivos');
     }
 

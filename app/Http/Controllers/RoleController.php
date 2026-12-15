@@ -15,6 +15,20 @@ class RoleController extends Controller
         }
     }
 
+    private function permissoes(Request $request): array
+    {
+        $receber = $request->boolean('can_receive_forwardings');
+        $decidir = $request->boolean('can_decide');
+
+        return [
+            'can_receive_forwardings' => $receber,
+            'can_decide' => $decidir,
+            // Quem recebe ou decide precisa consultar.
+            'can_consult' => $request->boolean('can_consult') || $receber || $decidir,
+            'can_administer' => $request->boolean('can_administer'),
+        ];
+    }
+
     public function index()
     {
         $this->requireDiretorGeral();
@@ -52,10 +66,9 @@ class RoleController extends Controller
         }
 
         Role::create([
-            'name'                   => $name,
-            'label'                  => $validated['label'],
-            'can_receive_forwardings' => $request->boolean('can_receive_forwardings'),
-        ]);
+            'name'  => $name,
+            'label' => $validated['label'],
+        ] + $this->permissoes($request));
 
         return redirect()->route('cargos.index')->with('success', 'Cargo criado com sucesso!');
     }
@@ -94,10 +107,9 @@ class RoleController extends Controller
         $newName  = \Illuminate\Support\Str::slug($newLabel, '_');
 
         $cargo->update([
-            'name'                   => $newName,
-            'label'                  => $newLabel,
-            'can_receive_forwardings' => $request->boolean('can_receive_forwardings'),
-        ]);
+            'name'  => $newName,
+            'label' => $newLabel,
+        ] + $this->permissoes($request));
 
         if ($oldLabel !== $newLabel) {
             User::where('role', $oldLabel)->update(['role' => $newLabel]);

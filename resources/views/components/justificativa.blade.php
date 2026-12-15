@@ -13,6 +13,9 @@
         ['encaminharModal', 'btn-sre-violet', 'fa-share', 'Encaminhar'],
         ['finalizacaoModal', 'btn-sre-primary', 'fa-check', $forwarding ? 'Deferir' : 'Finalizar'],
     ];
+    if ($forwarding && Gate::denies('decidir')) {
+        $decisoes = array_filter($decisoes, fn ($d) => ! in_array($d[0], ['indeferimentoModal', 'finalizacaoModal']));
+    }
     $mostrarResponsavel = in_array($status, ['finalizado', 'indeferido', 'pendente']) && $requerimento->finalizado_por;
 
     // Idade do requerimento: "Novo" some quando alguém abre os detalhes (ver requerimentoVisualizacao.js).

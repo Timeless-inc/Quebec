@@ -25,12 +25,12 @@ class ImageProcessor
 
         if (!Str::startsWith($mime, 'image/')) {
             $fileName = uniqid('file_') . '.' . $extension;
-            return $file->storeAs($directory, $fileName, 'public');
+            return $file->storeAs($directory, $fileName, 'local');
         }
 
         // For images, just store as-is without processing
         // This is the safest approach to avoid memory/resource issues
         $fileName = uniqid('file_') . '.' . $extension;
-        return $file->storeAs($directory, $fileName, 'public');
+        return $file->storeAs($directory, $fileName, 'local');
     }
 }

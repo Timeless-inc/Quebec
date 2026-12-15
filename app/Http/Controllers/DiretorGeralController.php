@@ -189,6 +189,10 @@ class DiretorGeralController extends Controller
             return redirect()->back()->with('error', 'Você não tem permissão para processar este requerimento.');
         }
 
+        if ($forwarding->status !== 'encaminhado') {
+            return redirect()->back()->with('error', 'Este encaminhamento já foi respondido.');
+        }
+
         $forwarding->status = $request->action;
 
         if ($request->has('resposta') && !empty($request->resposta)) {
@@ -261,6 +265,11 @@ class DiretorGeralController extends Controller
     {
         $forwardingId = $request->route('forwarding');
         $forwarding = RequestForwarding::findOrFail($forwardingId);
+        abort_unless($forwarding->receiver_id == Auth::id(), 403);
+
+        if ($forwarding->status !== 'encaminhado') {
+            return redirect()->back()->with('error', 'Este encaminhamento já foi respondido.');
+        }
 
         $forwarding->status           = 'devolvido';
         $forwarding->internal_message = $request->input('internal_message');

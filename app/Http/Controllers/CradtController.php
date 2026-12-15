@@ -7,6 +7,7 @@ use App\Models\Event;
 use App\Models\ProfileChangeRequest;
 use Illuminate\Support\Facades\Auth;
 use App\Models\User;
+use App\Rules\ValidCpf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -104,26 +105,23 @@ class CradtController extends Controller
         ]);
     }
 
-    public function showRegistrationForm()
-    {
-        return view('cradt.register');
-    }
-
+    // Pré-cadastro de CRADT: a pessoa conclui em "Cadastre-se" com o mesmo CPF e matrícula (RegisteredUserController).
     public function register(Request $request)
     {
-        $validated = $request->validate([
-            'cpf' => 'required|string|max:14|unique:users',
-            'matricula' => 'required|string|max:255|unique:users',
+        // Só o Diretor Geral e a própria CRADT: cargo com "administrar" não cria contas da CRADT.
+        abort_unless(Auth::user()->hasAdminAccess(), 403);
+
+        $request->merge(['cpf' => preg_replace('/\D/', '', (string) $request->input('cpf'))]);
+        $validated = $request->validateWithBag('cradt', [
+            'cpf' => ['required', new ValidCpf(), 'unique:users,cpf'],
+            'matricula' => ['required', 'string', 'max:255', 'unique:users,matricula', 'unique:users,second_matricula'],
+        ], [
+            'cpf.unique' => 'Este CPF já está cadastrado.',
+            'matricula.unique' => 'Esta matrícula já está cadastrada.',
         ]);
 
-        $user = User::create([
-            'cpf' => $validated['cpf'],
-            'matricula' => $validated['matricula'],
-            'role' => 'Cradt',
-            'username' => null,
-            'name' => null,
-            'email' => null
-        ]);
-        return redirect()->route('cradt')->with('success', 'Pré-cadastro CRADT realizado com sucesso!');
+        User::create($validated + ['role' => 'Cradt', 'username' => null, 'name' => null, 'email' => null]);
+
+        return redirect()->back()->with('success', 'CRADT pré-cadastrada. A pessoa conclui o acesso em "Cadastre-se", com o mesmo CPF e matrícula.');
     }
 }

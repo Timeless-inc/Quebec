@@ -21,7 +21,7 @@ use Illuminate\Support\Str;
  *
  * Os dados de demonstração se identificam pelo e-mail "@demo.ifpe.test" (usuários e requerimentos), pela chave "dede0000-..." dos
  * requerimentos (inclui os do aluno de teste aluno@aluno.com, usado para revisar a tela do aluno), por eventos criados por um
- * usuário de demonstração e por arquivos em storage/app/public/demo-cradt. Os anexos só abrem no navegador com `php artisan storage:link`.
+ * usuário de demonstração e por arquivos em storage/app/private/demo-cradt.
  */
 class CradtDemoSeeder extends Seeder
 {
@@ -96,11 +96,10 @@ class CradtDemoSeeder extends Seeder
         DB::table('profile_change_requests')->whereIn('user_id', $usuariosDemo)->delete();
         Event::withoutGlobalScopes()->withTrashed()->whereIn('created_by', $usuariosDemo)->forceDelete();
         User::whereIn('id', $usuariosDemo)->delete();
-        Storage::disk('public')->deleteDirectory(self::PASTA);
-        Storage::deleteDirectory(self::PASTA);
+        Storage::disk('local')->deleteDirectory(self::PASTA);
     }
 
-    /** Arquivos mínimos e válidos (PNG de 1 pixel e PDF de uma página em branco). Devolve os caminhos relativos ao disco "public". */
+    /** Arquivos mínimos e válidos (PNG de 1 pixel e PDF de uma página em branco). Devolve os caminhos relativos ao disco "local" (privado). */
     private function criarArquivos(): array
     {
         $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==');
@@ -114,7 +113,7 @@ class CradtDemoSeeder extends Seeder
             'historico-escolar-2026.pdf' => $pdf,
         ];
         foreach ($nomes as $arquivo => $conteudo) {
-            Storage::disk('public')->put(self::PASTA.'/'.$arquivo, $conteudo);
+            Storage::disk('local')->put(self::PASTA.'/'.$arquivo, $conteudo);
         }
 
         return array_map(fn ($arquivo) => self::PASTA.'/'.$arquivo, array_keys($nomes));
@@ -257,7 +256,6 @@ class CradtDemoSeeder extends Seeder
     private function criarSolicitacoesDePerfil(array $usuarios): void
     {
         $documento = self::PASTA.'/comprovante-de-matricula.pdf';
-        Storage::put($documento, Storage::disk('public')->get($documento)); // o painel gera o link pelo disco padrão
 
         $grupos = [
             [$usuarios[0], 'pending', ['name' => ['Maria Aparecida dos Santos Figueiredo', 'Maria Aparecida dos Santos Figueiredo de Albuquerque e Silva'], 'cpf' => ['111.444.777-34', '111.444.777-35']]],

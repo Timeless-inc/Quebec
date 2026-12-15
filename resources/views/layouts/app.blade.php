@@ -105,6 +105,9 @@
                     'dashboard' => $secao('Dashboard', 'fa-home', route('painel.dashboard', $cargo)),
                     'relatorios' => $secao('Relatórios', 'fa-chart-bar', route('painel.reports', $cargo)),
                 ];
+                if ($usuario->pode('administrar')) {
+                    $secoes['usuarios'] = $secao('Usuários', 'fa-users', route('diretor-geral.users.index'));
+                }
             } else {
                 $secoes = [
                     'dashboard' => $secao('Dashboard', 'fa-home', route('dashboard')),

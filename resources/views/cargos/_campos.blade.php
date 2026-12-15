@@ -8,11 +8,21 @@
     @enderror
 </div>
 
-<label class="flex cursor-pointer items-start !gap-3 rounded-xl !border border-musgo/15 bg-papel !p-4">
-    <input type="hidden" name="can_receive_forwardings" value="0">
-    <input type="checkbox" name="can_receive_forwardings" value="1" class="mt-1 h-4 w-4 accent-esmeralda" @checked(old('can_receive_forwardings', $cargo?->can_receive_forwardings ?? true))>
-    <span>
-        <span class="block text-sm font-semibold text-tinta">Pode receber encaminhamentos</span>
-        <span class="block text-sm text-musgo">Usuários com este cargo aparecem na lista de destinatários ao encaminhar requerimentos.</span>
-    </span>
-</label>
+<fieldset class="space-y-2">
+    <legend class="!mb-2 text-sm font-semibold text-floresta">Permissões</legend>
+    @foreach([
+        'can_consult' => ['Consultar', 'Abre os requerimentos e anexos encaminhados a quem tem este cargo.', true],
+        'can_decide' => ['Decidir', 'Defere ou indefere o que recebeu. Inclui consultar.', true],
+        'can_administer' => ['Administrar', 'Gerencia usuários, exceto contas da CRADT e do Diretor Geral.', false],
+        'can_receive_forwardings' => ['Receber encaminhamentos', 'Aparece na lista de destinatários. Inclui consultar.', true],
+    ] as $campo => [$titulo, $descricao, $padrao])
+        <label class="flex cursor-pointer items-start !gap-3 rounded-xl !border border-musgo/15 bg-papel !p-3">
+            <input type="hidden" name="{{ $campo }}" value="0">
+            <input type="checkbox" name="{{ $campo }}" value="1" class="mt-1 size-4 rounded border-musgo/60 text-esmeralda focus:ring-campus" @checked(old($campo, $cargo?->$campo ?? $padrao))>
+            <span>
+                <span class="block text-sm font-semibold text-tinta">{{ $titulo }}</span>
+                <span class="block text-sm text-musgo">{{ $descricao }}</span>
+            </span>
+        </label>
+    @endforeach
+</fieldset>

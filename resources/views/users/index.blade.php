@@ -1,8 +1,9 @@
 @php
     $isDiretorGeral = auth()->user()->isDiretorGeral();
-    $indexRoute = $isDiretorGeral ? route('diretor-geral.users.index') : route('users.index');
+    $viaDiretor = auth()->user()->role !== 'Cradt';
+    $indexRoute = $viaDiretor ? route('diretor-geral.users.index') : route('users.index');
     $hasFilters = request()->filled('search') || request()->filled('role');
-    $podeGerenciar = auth()->user()->role === 'Manager' || $isDiretorGeral;
+    $podeGerenciar = $viaDiretor && auth()->user()->pode('administrar');
     $subtituloUsuarios = $users->total() . ($users->total() === 1 ? ' usuário' : ' usuários') . '. Pesquise, filtre e mantenha os perfis de acesso do sistema.';
     $rotuloCampo = 'mb-1.5 block text-sm font-semibold text-floresta';
     $rotulosCampoPerfil = ['name' => 'Nome', 'matricula' => 'Matrícula', 'cpf' => 'CPF', 'rg' => 'RG'];
@@ -10,7 +11,13 @@
 
 <x-app-layout>
     <div class="sre-container space-y-6 py-6 pb-10">
-        <x-page-title icon="fa-users" title="Usuários" :subtitle="$subtituloUsuarios" />
+        <x-page-title icon="fa-users" title="Usuários" :subtitle="$subtituloUsuarios">
+            @if($isDiretorGeral)
+                <x-slot name="actions">
+                    <button type="button" class="btn-sre-primary" onclick="document.getElementById('novaCradt').showModal()"><i class="fas fa-user-plus" aria-hidden="true"></i>Cadastrar CRADT</button>
+                </x-slot>
+            @endif
+        </x-page-title>
 
         <x-alertas-sessao />
 
@@ -40,7 +47,7 @@
                                                 <span class="tabular-nums">{{ $solicitacao->current_value }}</span>
                                                 <i class="fas fa-arrow-right mx-1.5 text-xs" aria-hidden="true"></i>
                                                 <span class="font-semibold tabular-nums text-tinta">{{ $solicitacao->new_value ?: 'Remover' }}</span>
-                                                <a href="{{ Storage::temporaryUrl($solicitacao->document_path, now()->addMinutes(30)) }}" target="_blank" rel="noopener" class="auth-link ml-2 text-xs">Ver documento</a>
+                                                <a href="{{ route('document.view', $solicitacao->id) }}" target="_blank" rel="noopener" class="auth-link ml-2 text-xs">Ver documento</a>
                                             </dd>
                                         </div>
                                     @endforeach
@@ -152,8 +159,8 @@
                                         'Diretor Geral' => 'tone-violet',
                                         default => 'tone-sky',
                                     };
-                                    $editRoute = $isDiretorGeral ? route('diretor-geral.users.edit', $user->id) : route('users.edit', $user->id);
-                                    $deleteRoute = $isDiretorGeral ? route('diretor-geral.users.destroy', $user->id) : route('users.destroy', $user->id);
+                                    $editRoute = $viaDiretor ? route('diretor-geral.users.edit', $user->id) : route('users.edit', $user->id);
+                                    $deleteRoute = $viaDiretor ? route('diretor-geral.users.destroy', $user->id) : route('users.destroy', $user->id);
                                 @endphp
                                 <tr class="transition-colors hover:bg-papel">
                                     <td class="!px-3 2xl:!px-4 py-3.5">
@@ -177,7 +184,9 @@
                                     <td class="whitespace-nowrap !px-3 2xl:!px-4 py-3.5">
                                         <span class="{{ $tomCargo }} inline-flex rounded-full px-2.5 py-1 text-[13px] font-semibold ring-1 ring-inset">{{ $user->role }}</span>
                                     </td>
-                                    @if($podeGerenciar)
+                                    @if($podeGerenciar && ! $isDiretorGeral && $user->hasAdminAccess())
+                                        <td class="!px-3 2xl:!px-4 py-3.5 text-xs text-musgo">Conta protegida</td>
+                                    @elseif($podeGerenciar)
                                         <td class="whitespace-nowrap !px-3 2xl:!px-4 py-3.5">
                                             <div class="flex flex-col items-stretch gap-2 2xl:flex-row 2xl:items-center">
                                                 <a href="{{ $editRoute }}" class="btn-sre-outline"><i class="fas fa-pen text-esmeralda" aria-hidden="true"></i>Editar<span class="sr-only"> {{ $user->name }}</span></a>
@@ -205,4 +214,30 @@
             @endif
         </section>
     </div>
+
+    @if($isDiretorGeral)
+        {{-- Pré-cadastro: a pessoa conclui em "Cadastre-se" com o mesmo CPF e matrícula e entra como CRADT. --}}
+        <dialog id="novaCradt" aria-labelledby="novaCradt-titulo" x-data @if($errors->cradt->any()) x-init="$el.showModal()" @endif
+            class="m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border-0 bg-white !p-0 text-tinta shadow-xl backdrop:bg-floresta/50">
+            <form action="{{ route('diretor-geral.users.cradt') }}" method="POST" class="m-0">
+                @csrf
+                <div class="border-b border-musgo/15 px-6 !py-4">
+                    <h2 id="novaCradt-titulo" class="mb-0 text-lg font-bold text-tinta">Cadastrar CRADT</h2>
+                    <p class="mb-0 text-sm text-musgo">A pessoa conclui o acesso em "Cadastre-se", com o mesmo CPF e matrícula.</p>
+                </div>
+                <div class="space-y-4 px-6 !py-5">
+                    <x-campo id="cradt-cpf" rotulo="CPF" erro="cpf" bag="cradt">
+                        <input type="text" id="cradt-cpf" name="cpf" value="{{ old('cpf') }}" inputmode="numeric" maxlength="14" class="auth-input" required>
+                    </x-campo>
+                    <x-campo id="cradt-matricula" rotulo="Matrícula" erro="matricula" bag="cradt">
+                        <input type="text" id="cradt-matricula" name="matricula" value="{{ old('matricula') }}" maxlength="255" class="auth-input" required>
+                    </x-campo>
+                </div>
+                <div class="flex justify-end gap-2 border-t border-musgo/15 bg-papel px-6 !py-3">
+                    <button type="button" class="btn-sre-outline" onclick="this.closest('dialog').close()">Cancelar</button>
+                    <button type="submit" class="btn-sre-primary"><i class="fas fa-save" aria-hidden="true"></i>Cadastrar</button>
+                </div>
+            </form>
+        </dialog>
+    @endif
 </x-app-layout>

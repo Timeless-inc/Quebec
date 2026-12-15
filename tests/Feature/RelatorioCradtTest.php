@@ -24,7 +24,7 @@ test('filtros do relatorio valem para a pagina, os graficos e o CSV', function (
 
     // Passando de 6 valores, a linha mostra os 5 maiores e soma o resto.
     foreach (range(1, 6) as $i) {
-        $novo(['curso' => "Curso $i", 'resolved_at' => now()->addHours(30)]);
+        $novo(['curso' => "Curso $i", 'status' => 'finalizado', 'resolved_at' => now()->addHours(30)]);
     }
     $pagina = $this->get(route('cradt-report'))->assertOk();
     $cursos = $pagina->viewData('evolucao')['series']['curso'];

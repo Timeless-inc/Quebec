@@ -95,6 +95,18 @@ class User extends Authenticatable
         return in_array($this->role, ['Cradt', 'Diretor Geral']);
     }
 
+    // consultar, decidir ou administrar. CRADT e Diretor Geral têm tudo; os cargos criados, o que foi marcado neles.
+    public function pode(string $permissao): bool
+    {
+        if ($this->hasAdminAccess()) {
+            return true;
+        }
+
+        $coluna = ['consultar' => 'can_consult', 'decidir' => 'can_decide', 'administrar' => 'can_administer'][$permissao];
+
+        return (bool) \App\Models\Role::where('label', $this->role)->value($coluna);
+    }
+
     public function canReceiveForwardings(): bool
     {
         if ($this->role === 'Diretor Geral') {

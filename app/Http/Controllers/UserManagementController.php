@@ -13,11 +13,25 @@ use Illuminate\Support\Facades\Auth;
 
 class UserManagementController extends Controller
 {
+    // Cargo com "administrar" gerencia usuários, mas não toca em contas da CRADT nem do Diretor Geral.
+    private function protegerContas(User $user, ?string $novoCargo = null): void
+    {
+        if (Auth::user()->hasAdminAccess()) {
+            return;
+        }
+
+        abort_if($user->hasAdminAccess() || in_array($novoCargo, ['Cradt', 'Diretor Geral']), 403);
+    }
+
+    private function rotaDaLista(): string
+    {
+        return Auth::user()->role === 'Cradt' ? 'users.index' : 'diretor-geral.users.index';
+    }
+
     public function index()
     {
         $query   = User::query();
         $roles   = Role::orderBy('label')->get();
-        request()->flash();
         $request = request();
 
         // Filtros
@@ -52,9 +66,7 @@ class UserManagementController extends Controller
 
     public function edit(User $user)
     {
-        if (request()->routeIs('diretor-geral.users.*') && !auth()->user()->isDiretorGeral()) {
-            abort(403, 'Apenas o Diretor Geral pode gerenciar usuários.');
-        }
+        $this->protegerContas($user);
         $roles = Role::orderBy('label')->get();
         return view('users.edit', compact('user', 'roles'));
     }
@@ -75,15 +87,16 @@ class UserManagementController extends Controller
             'role'             => ['required', 'string', Rule::in($allowedRoles)],
         ]);
 
+        $this->protegerContas($user, $validatedData['role']);
         $user->update($validatedData);
 
-        $indexRoute = Auth::user()->isDiretorGeral() ? 'diretor-geral.users.index' : 'users.index';
-        return redirect()->route($indexRoute)->with('success', 'Usuário atualizado com sucesso!');
+        return redirect()->route($this->rotaDaLista())->with('success', 'Usuário atualizado com sucesso!');
     }
 
     public function destroy(User $user)
     {
-        $indexRoute = Auth::user()->isDiretorGeral() ? 'diretor-geral.users.index' : 'users.index';
+        $this->protegerContas($user);
+        $indexRoute = $this->rotaDaLista();
 
         if ($user->id === Auth::id()) {
             return redirect()->route($indexRoute)->with('error', 'Você não pode excluir sua própria conta!');

@@ -1,7 +1,7 @@
 @php
-    $isDiretorGeral = auth()->user()->isDiretorGeral();
-    $indexRoute = $isDiretorGeral ? route('diretor-geral.users.index') : route('users.index');
-    $updateRoute = $isDiretorGeral ? route('diretor-geral.users.update', $user->id) : route('users.update', $user->id);
+    $viaDiretor = auth()->user()->role !== 'Cradt';
+    $indexRoute = $viaDiretor ? route('diretor-geral.users.index') : route('users.index');
+    $updateRoute = $viaDiretor ? route('diretor-geral.users.update', $user->id) : route('users.update', $user->id);
     $rotuloCampo = 'mb-1.5 block text-sm font-semibold text-floresta';
     $campos = [
         ['name', 'Nome', 'text'],
@@ -63,8 +63,10 @@
                     <label for="role" class="{{ $rotuloCampo }}">Cargo</label>
                     <select name="role" id="role" required class="auth-input" @error('role') aria-invalid="true" aria-describedby="role-erro" @enderror>
                         <option value="Aluno" @selected(old('role', $user->role) == 'Aluno')>Aluno</option>
-                        <option value="Cradt" @selected(old('role', $user->role) == 'Cradt')>CRADT</option>
-                        <option value="Diretor Geral" @selected(old('role', $user->role) == 'Diretor Geral')>Diretor Geral</option>
+                        @if(auth()->user()->hasAdminAccess())
+                            <option value="Cradt" @selected(old('role', $user->role) == 'Cradt')>CRADT</option>
+                            <option value="Diretor Geral" @selected(old('role', $user->role) == 'Diretor Geral')>Diretor Geral</option>
+                        @endif
                         @foreach($roles as $customRole)
                             <option value="{{ $customRole->label }}" @selected(old('role', $user->role) == $customRole->label)>{{ $customRole->label }}</option>
                         @endforeach

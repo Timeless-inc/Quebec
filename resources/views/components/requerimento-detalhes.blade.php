@@ -39,10 +39,8 @@
         ->mapWithKeys(fn ($rotulo, $campo) => [$rotulo => $dadosExtra[$campo] ?? null])
         ->filter();
 
-    // Aceita array já decodificado ou JSON em string; achata listas aninhadas.
-    $listarArquivos = fn ($valor) => collect(\Illuminate\Support\Arr::flatten(is_string($valor) ? (json_decode($valor, true) ?: []) : ($valor ?: [])))->filter()->values();
-    $anexosSolicitacao = $listarArquivos($requerimento->anexarArquivos);
-    $anexosFinalizacao = $status === 'finalizado' ? $listarArquivos($requerimento->anexos_finalizacao ?? null) : collect();
+    $anexosSolicitacao = collect($requerimento->caminhosAnexos('anexarArquivos'));
+    $anexosFinalizacao = collect($status === 'finalizado' ? $requerimento->caminhosAnexos('anexos_finalizacao') : []);
 
     // Resposta da equipe: cada item é [título, texto, autoria].
     $respostas = [];
@@ -156,12 +154,12 @@
                         </x-detalhe-secao>
 
                         <x-detalhe-secao titulo="Anexos" icone="fa-paperclip">
-                            <x-requerimento-anexos :arquivos="$anexosSolicitacao" vazio="O aluno não enviou anexos." />
+                            <x-requerimento-anexos :requerimento="$requerimento" :arquivos="$anexosSolicitacao" vazio="O aluno não enviou anexos." />
                         </x-detalhe-secao>
 
                         @if($status === 'finalizado')
                             <x-detalhe-secao titulo="Anexos da finalização" icone="fa-file-signature">
-                                <x-requerimento-anexos :arquivos="$anexosFinalizacao" vazio="Nenhum anexo na finalização." />
+                                <x-requerimento-anexos :requerimento="$requerimento" :arquivos="$anexosFinalizacao" vazio="Nenhum anexo na finalização." />
                             </x-detalhe-secao>
                         @endif
                     </div>

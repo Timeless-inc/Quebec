@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 
 class ApplicationRequest extends Model
@@ -64,6 +65,47 @@ class ApplicationRequest extends Model
                 $model->key = (string) Str::uuid();
             }
         });
+
+        // Só deferido ou indeferido têm resolução. Pendência e complemento deixam o pedido em aberto.
+        static::saving(function ($model) {
+            if (! $model->isDirty('status')) {
+                return;
+            }
+
+            if ($model->encerrado()) {
+                // Carimba só na mudança de status de um pedido que já existe: não inventa data para registro inserido pronto.
+                if ($model->exists && ! $model->isDirty('resolved_at')) {
+                    $model->resolved_at = now();
+                }
+                if ($model->created_at && $model->resolved_at) {
+                    $model->tempoResolucao = (int) $model->created_at->diffInHours($model->resolved_at);
+                }
+
+                return;
+            }
+
+            $model->resolved_at = null;
+            $model->tempoResolucao = null;
+            if ($model->status !== 'pendente') {
+                $model->finalizado_por = null;
+            }
+        });
+    }
+
+    public function encaminhamentos()
+    {
+        return $this->hasMany(RequestForwarding::class, 'requerimento_id');
+    }
+
+    public function caminhosAnexos(string $campo): array
+    {
+        // anexarArquivos recebe json_encode num campo com cast "array" (codificado duas vezes); anexos_finalizacao, uma.
+        $valor = $this->getAttribute($campo);
+        while (is_string($valor)) {
+            $valor = json_decode($valor, true);
+        }
+
+        return array_values(array_filter(Arr::flatten((array) $valor)));
     }
 
     public function forwardingReturned()
@@ -91,9 +133,17 @@ class ApplicationRequest extends Model
         return $user->cpf ? $query->whereIn('cpf', User::formasDoCpf($user->cpf)) : $query->where('email', $user->email);
     }
 
-    // Aluno vê só os próprios; CRADT, Diretor Geral e cargos de análise veem todos.
+    // CRADT e Diretor Geral veem todos. Os demais veem os próprios e, o cargo com "consultar", os que passaram por ele.
     public function scopeVisivelPara($query, User $user)
     {
-        return $user->role === 'Aluno' ? $query->doAluno($user) : $query;
+        if ($user->hasAdminAccess()) {
+            return $query;
+        }
+
+        return $query->where(fn ($q) => $q
+            ->where(fn ($proprios) => $proprios->doAluno($user))
+            ->when($user->pode('consultar'), fn ($w) => $w->orWhereHas('encaminhamentos', fn ($e) => $e
+                ->where('receiver_id', $user->id)
+                ->orWhere('sender_id', $user->id))));
     }
 }

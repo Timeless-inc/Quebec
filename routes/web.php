@@ -5,7 +5,6 @@ use App\Http\Controllers\ApplicationController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\CradtController;
 use App\Http\Controllers\CradtReportController;
-use App\Http\Controllers\JustificativaController;
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\PDFController;
 use App\Http\Controllers\NotificationController;
@@ -118,6 +117,7 @@ Route::middleware(['auth', 'verified', 'role:Aluno,Cradt,Diretor Geral'])->group
     Route::post('/requerimentos/store', [ApplicationController::class, 'store'])->name('application.store');
     Route::get('/requerimentos/success', [ApplicationController::class, 'success'])->name('application.success');
     Route::get('/requerimentos/{id}', [ApplicationController::class, 'show'])->name('application.show');
+    Route::get('/requerimentos/{id}/anexos/{arquivo}', [ApplicationController::class, 'anexo'])->name('application.anexo');
     Route::get('/requerimento/{id}/pdf', [PDFController::class, 'gerarPDF'])->name('requerimento.pdf');
 });
 
@@ -131,10 +131,8 @@ Route::middleware(['auth', 'verified', 'role:Aluno'])->group(function () {
     Route::delete('/requerimentos/{id}', [ApplicationController::class, 'destroy'])->name('application.destroy');
 });
 
-// Justificativas e status — Cradt, Diretor Geral (+ cargos dinâmicos via super-acesso do middleware)
+// Status e visto: Cradt e Diretor Geral (cargos passam pelo middleware; o controller restringe)
 Route::middleware(['auth', 'verified', 'role:Cradt,Diretor Geral'])->group(function () {
-    Route::get('/justificativas', [JustificativaController::class, 'index'])->name('justificativas.index');
-    Route::post('/justificativa/update-status/{id}', [JustificativaController::class, 'updateStatus'])->name('justificativa.updateStatus');
     Route::patch('/requerimentos/{id}/status', [ApplicationController::class, 'updateStatus'])->name('application.updateStatus');
     Route::post('/requerimento/{id}/marcar-como-visto', [ApplicationController::class, 'marcarComoVisto'])->name('requerimento.marcarComoVisto');
 });
@@ -157,7 +155,6 @@ Route::middleware(['auth', 'verified', 'role:Cradt'])->group(function () {
     Route::put('/users/{user}', [UserManagementController::class, 'update'])->name('users.update');
     Route::delete('/users/{user}', [UserManagementController::class, 'destroy'])->name('users.destroy');
 
-    Route::get('/cradt/register', [CradtController::class, 'showRegistrationForm'])->name('cradt.register');
     Route::post('/cradt/register', [CradtController::class, 'register']);
 
     Route::post('/events', [EventController::class, 'store'])->name('events.store');
@@ -182,7 +179,7 @@ Route::middleware(['auth', 'verified', 'role:Cradt'])->group(function () {
 
     Route::get('/document/{id}', function ($id) {
         $request = App\Models\ProfileChangeRequest::findOrFail($id);
-        return Storage::response($request->document_path);
+        return Storage::disk('local')->response($request->document_path);
     })->name('document.view')->middleware('auth');
 });
 
@@ -194,14 +191,17 @@ Route::middleware(['auth', 'role:Diretor Geral'])->prefix('diretor-geral')->grou
     Route::get('/reports', [DiretorGeralController::class, 'reports'])->name('diretor-geral.reports');
     Route::get('/reports/processed', [DiretorGeralController::class, 'generateProcessedReport'])->name('diretor-geral.reports.processed');
     Route::get('/reports/period', [DiretorGeralController::class, 'generatePeriodReport'])->name('diretor-geral.reports.period');
-    Route::post('/process/{forwarding}', [DiretorGeralController::class, 'processRequest'])->name('diretor-geral.process');
-    Route::post('/return/{forwarding}', [DiretorGeralController::class, 'returnRequest'])->name('diretor-geral.return');
+    Route::post('/process/{forwarding}', [DiretorGeralController::class, 'processRequest'])->middleware('can:decidir')->name('diretor-geral.process');
+    Route::post('/return/{forwarding}', [DiretorGeralController::class, 'returnRequest'])->middleware('can:consultar')->name('diretor-geral.return');
 
     // Gerenciamento de usuários
-    Route::get('/users', [UserManagementController::class, 'index'])->name('diretor-geral.users.index');
-    Route::get('/users/{user}/edit', [UserManagementController::class, 'edit'])->name('diretor-geral.users.edit');
-    Route::put('/users/{user}', [UserManagementController::class, 'update'])->name('diretor-geral.users.update');
-    Route::delete('/users/{user}', [UserManagementController::class, 'destroy'])->name('diretor-geral.users.destroy');
+    Route::middleware('can:administrar')->group(function () {
+        Route::get('/users', [UserManagementController::class, 'index'])->name('diretor-geral.users.index');
+        Route::post('/users/cradt', [CradtController::class, 'register'])->name('diretor-geral.users.cradt');
+        Route::get('/users/{user}/edit', [UserManagementController::class, 'edit'])->name('diretor-geral.users.edit');
+        Route::put('/users/{user}', [UserManagementController::class, 'update'])->name('diretor-geral.users.update');
+        Route::delete('/users/{user}', [UserManagementController::class, 'destroy'])->name('diretor-geral.users.destroy');
+    });
 });
 
 // ─────────────────────────────
@@ -211,12 +211,14 @@ Route::middleware(['auth', 'role:Diretor Geral'])
     ->prefix('painel/{cargoSlug}')
     ->name('painel.')
     ->group(function () {
-        Route::get('/dashboard', [DiretorGeralController::class, 'dynamicDashboard'])->name('dashboard');
-        Route::get('/reports', [DiretorGeralController::class, 'dynamicReports'])->name('reports');
-        Route::get('/reports/processed', [DiretorGeralController::class, 'generateProcessedReport'])->name('reports.processed');
-        Route::get('/reports/period', [DiretorGeralController::class, 'generatePeriodReport'])->name('reports.period');
-        Route::post('/process/{forwarding}', [DiretorGeralController::class, 'processRequest'])->name('process');
-        Route::post('/return/{forwarding}', [DiretorGeralController::class, 'returnRequest'])->name('return');
+        Route::middleware('can:consultar')->group(function () {
+            Route::get('/dashboard', [DiretorGeralController::class, 'dynamicDashboard'])->name('dashboard');
+            Route::get('/reports', [DiretorGeralController::class, 'dynamicReports'])->name('reports');
+            Route::get('/reports/processed', [DiretorGeralController::class, 'generateProcessedReport'])->name('reports.processed');
+            Route::get('/reports/period', [DiretorGeralController::class, 'generatePeriodReport'])->name('reports.period');
+            Route::post('/return/{forwarding}', [DiretorGeralController::class, 'returnRequest'])->name('return');
+        });
+        Route::post('/process/{forwarding}', [DiretorGeralController::class, 'processRequest'])->middleware('can:decidir')->name('process');
     });
 
 // ─────────────────────────────────────────────
@@ -234,14 +236,14 @@ Route::middleware(['auth', 'role:Diretor Geral'])->prefix('cargos')->name('cargo
 // ─────────────────────────────────────────────
 //  Encaminhamentos — reencaminhar (Diretor Geral + cargos dinâmicos)
 // ─────────────────────────────────────────────
-Route::middleware(['auth', 'role:Diretor Geral'])->prefix('encaminhamentos')->group(function () {
+Route::middleware(['auth', 'role:Diretor Geral', 'can:consultar'])->prefix('encaminhamentos')->group(function () {
     Route::post('/reencaminhar/{forwarding}', [ForwardingController::class, 'forwardFromCoordinatorProfessor'])->name('forwardings.reforward.store');
 });
 
 // Processar / devolver via ForwardingController (genérico para Diretor Geral + cargos com acesso)
 Route::middleware(['auth', 'role:Diretor Geral'])->group(function () {
-    Route::post('/requerimentos/process/{forwarding}', [ForwardingController::class, 'processRequest'])->name('requerimentos.process');
-    Route::post('/requerimentos/return/{forwarding}', [ForwardingController::class, 'returnRequest'])->name('requerimentos.return');
+    Route::post('/requerimentos/process/{forwarding}', [ForwardingController::class, 'processRequest'])->middleware('can:decidir')->name('requerimentos.process');
+    Route::post('/requerimentos/return/{forwarding}', [ForwardingController::class, 'returnRequest'])->middleware('can:consultar')->name('requerimentos.return');
 });
 
 // ─────────────────────────────────────────────
