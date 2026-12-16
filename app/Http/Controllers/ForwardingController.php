@@ -99,6 +99,11 @@ class ForwardingController extends Controller
 
         event(new \App\Events\ApplicationStatusChanged($requerimento, $oldStatus, 'encaminhado'));
 
+        // Mesmo status, responsável novo: a tela de quem recebe também precisa atualizar.
+        if ($oldStatus === 'encaminhado') {
+            $requerimento->avisarTelas($oldStatus);
+        }
+
         // Dispara evento de encaminhamento para notificar o destinatário
         $recipientUser = User::find($request->receiver_id);
         if ($recipientUser) {
@@ -195,6 +200,11 @@ class ForwardingController extends Controller
 
         event(new \App\Events\ApplicationStatusChanged($requerimento, $oldStatus, 'encaminhado'));
 
+        // Mesmo status, responsável novo: a tela de quem recebe também precisa atualizar.
+        if ($oldStatus === 'encaminhado') {
+            $requerimento->avisarTelas($oldStatus);
+        }
+
         // Dispara evento de encaminhamento para notificar o novo destinatário
         $recipientUser = User::find($request->receiver_id);
         if ($recipientUser) {
@@ -283,8 +293,6 @@ class ForwardingController extends Controller
         }
             
             event(new \App\Events\ApplicationStatusChanged($requerimento, $oldStatus, $request->action));
-        } else {
-            event(new \App\Events\ApplicationStatusChanged($requerimento, $requerimento->status, $requerimento->status));
         }
 
         return redirect()->back()->with('success', 'Requerimento processado com sucesso.');

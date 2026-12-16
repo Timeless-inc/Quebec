@@ -25,6 +25,11 @@ class SendStatusUpdateNotification implements ShouldQueue
     {
         Log::info('Listener SendStatusUpdateNotification iniciado');
         
+        // Reencaminhamento mantém o status: não há mudança para contar ao aluno.
+        if ($event->oldStatus === $event->newStatus) {
+            return;
+        }
+
         try {
             
             $request = $event->request;
@@ -41,7 +46,7 @@ class SendStatusUpdateNotification implements ShouldQueue
                 'new_status' => $event->newStatus
             ]);
 
-            $cacheKey = 'status_email_processed_' . $uniqueId . '_' . $event->newStatus;
+            $cacheKey = 'status_email_processed_' . $uniqueId . '_' . $event->newStatus . '_' . $event->changedAt;
             if (Cache::has($cacheKey)) {
                 Log::info('Email de status já processado', ['request_id' => $uniqueId]);
                 return;
@@ -61,15 +66,6 @@ class SendStatusUpdateNotification implements ShouldQueue
                 }
             }
             
-            $recentEmailKey = 'recent_status_email_' . $request->email . '_' . $uniqueId . '_' . $event->newStatus;
-            if (Cache::has($recentEmailKey)) {
-                Log::info('Email de status enviado recentemente, evitando reenvio', [
-                    'email' => $request->email,
-                    'id' => $uniqueId
-                ]);
-                return;
-            }
-
             Log::info('Enviando email de atualização de status', [
                 'email' => $request->email,
                 'id' => $uniqueId,
@@ -85,7 +81,6 @@ class SendStatusUpdateNotification implements ShouldQueue
             );
 
             Cache::put($cacheKey, true, now()->addHours(24));
-            Cache::put($recentEmailKey, true, now()->addHours(3));
             
             Log::info('Email de atualização de status enfileirado', [
                 'email' => $request->email,

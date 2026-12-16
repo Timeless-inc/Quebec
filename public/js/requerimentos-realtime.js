@@ -88,8 +88,18 @@
         }
     }
 
+    // Com um formulário sendo enviado, o aviso costuma ser da própria ação: recarregar cancelaria o redirecionamento.
+    let enviando = false;
+    document.addEventListener('submit', (e) => {
+        // setTimeout: só depois dos outros listeners se sabe se a validação barrou o envio.
+        setTimeout(() => { enviando = e.target.method === 'post' && !e.defaultPrevented; });
+    });
+    // Voltar pelo histórico restaura a página com o estado antigo.
+    window.addEventListener('pageshow', () => { enviando = false; });
+
     function handleUpdate(message) {
         console.log('Websocket Recebeu:', message);
+        if (enviando) return;
         isModalOpen = checkIfModalOpen();
         if (!isModalOpen) {
             window.location.reload();

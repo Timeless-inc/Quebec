@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Events\ApplicationStatusBroadcast;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
@@ -90,6 +91,19 @@ class ApplicationRequest extends Model
                 $model->finalizado_por = null;
             }
         });
+
+        // Telas em tempo real: um aviso por mudança de status, venha de onde vier. O e-mail é outro evento.
+        static::updated(function ($model) {
+            if ($model->wasChanged('status')) {
+                $model->avisarTelas($model->getOriginal('status'));
+            }
+        });
+    }
+
+    // Melhor esforço: com o Reverb fora do ar, a gravação, o sino e o e-mail seguem.
+    public function avisarTelas(string $statusAnterior): void
+    {
+        rescue(fn () => event(new ApplicationStatusBroadcast($this, $statusAnterior, $this->status)));
     }
 
     public function encaminhamentos()

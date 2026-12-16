@@ -25,3 +25,17 @@ test('o seeder espalha os requerimentos no tempo e completa as contas de teste',
         ->and(App\Models\Event::where('is_exception', true)->count())->toBe(1)
         ->and(App\Models\RequisitionTypeEvent::where('requires_event', true)->count())->toBe(6);
 });
+
+test('o seeder limpo cria somente a conta da CRADT, que consegue entrar', function () {
+    $this->seed(Database\Seeders\LimpoSeeder::class);
+    $this->seed(Database\Seeders\LimpoSeeder::class);
+
+    expect(User::pluck('role')->all())->toBe(['Cradt'])
+        ->and(User::value('name'))->toBe('CRADT')
+        ->and(ApplicationRequest::count())->toBe(0)
+        ->and(App\Models\Event::count())->toBe(0)
+        ->and(App\Models\RequisitionTypeEvent::count())->toBe(0);
+
+    $this->post('/login', ['email' => 'adm@adm.com', 'password' => '12345678'])->assertSessionHasNoErrors();
+    $this->get(route('cradt'))->assertOk();
+});
